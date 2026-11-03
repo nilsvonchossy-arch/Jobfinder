@@ -21,7 +21,7 @@ src/scrape.py        Scraping je Börse × Suchbegriff, Fehler isoliert, Pausen,
 src/filters.py       Ausschlusswörter, Normalisierung, Dedup-Schlüssel
 src/db.py            SQLite: gesehene Jobs + Läufe
 src/score.py         Claude-Scoring (strukturierte JSON-Ausgabe, Validierung, 1 Retry, Prompt-Caching)
-src/notify.py        HTML-/Text-Mail, Gmail-SMTP, Konsolenausgabe
+src/notify.py        Benachrichtigung: GitHub-Issue (Standard) oder HTML-Mail per Gmail-SMTP, Konsolenausgabe
 src/dashboard_data.py  Daten fürs Dashboard: Jobs laden, Status speichern, DB von GitHub holen
 tests/               Unit-Tests (Filter, Dedup, JSON-Parsing, Pipeline)
 .github/workflows/   täglicher Lauf + Tests
@@ -59,7 +59,8 @@ python main.py --dry-run --no-score --csv jobs.csv
 # 2) Scrapen + 5 Stellen bewerten, Ausgabe in der Konsole + preview.html (keine Mail, DB bleibt unverändert)
 python main.py --dry-run --limit 5
 
-# 3) Echter Lauf: Mail senden + gesehene Jobs in data/jobs.db speichern
+# 3) Echter Lauf: benachrichtigen + gesehene Jobs in data/jobs.db speichern
+#    (lokal nur mit notify_via: smtp in config.yaml – Issues legt nur GitHub Actions an)
 python main.py --force
 
 # Tests
@@ -72,7 +73,10 @@ python -m pytest -q
 | `--no-score` | kein LLM; nur Scraping + Filter (sinnvoll mit `--csv`) |
 | `--limit N` | höchstens N Stellen bewerten (überschreibt `max_jobs_to_score`) |
 | `--csv PFAD` | bewertete (bzw. mit `--no-score` gefilterte) Stellen als CSV |
-| `--preview PFAD` | HTML-Mail zusätzlich als Datei speichern |
+| `--preview PFAD` | Vorschau als Datei speichern (HTML-Mail + `.md` fürs Issue) |
+| `--rescore` | bereits bewertete Stellen neu bewerten (nach geänderten Präferenzen) |
+| `--hours-old N` | Zeitraum in Stunden statt `hours_old` aus der Config, z. B. `72` |
+| `--test-notification` | nur eine Test-Benachrichtigung schicken, keine Suche |
 | `--force` | Uhrzeit-Prüfung (ab 7:00 Wien) und „heute schon gelaufen“ ignorieren |
 | `-v` | ausführliches Log (u. a. welche Stelle wegen welches Wortes ausgeschlossen wurde) |
 
@@ -169,7 +173,8 @@ Der Workflow `.github/workflows/daily.yml` läuft ohne eigenen Server.
 
 **Uhrzeit:** GitHub-Cron kennt nur UTC. Deshalb sind zwei Zeiten eingetragen (05:00 und 06:00 UTC). Der Workflow
 läuft weiter, sobald es in Wien 7 Uhr oder später ist, und `main.py` läuft pro Tag nur einmal. So passt es in
-Sommer- und Winterzeit. GitHub startet geplante Läufe oft 5–30 Minuten verspätet, die Mail kommt also etwa zwischen 7:00 und 7:30.
+Sommer- und Winterzeit. GitHub startet geplante Läufe oft 5–30 Minuten verspätet; der Lauf dauert ca. 15–25 Minuten, die Benachrichtigung
+kommt also meist zwischen 7:20 und 8:00.
 
 **Wo liegt die Datenbank?** Auf dem eigenen Branch **`state`** (nur `jobs.db`), nicht im Actions-Cache:
 
