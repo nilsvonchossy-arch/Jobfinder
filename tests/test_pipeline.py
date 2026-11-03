@@ -131,3 +131,24 @@ def test_real_run_without_github_token_stops_early(env, monkeypatch):
     monkeypatch.delenv("GITHUB_TOKEN")
     assert app.main(["--config", env["cfg"], "--force"]) == 2
     assert env["client"].requests == []      # bricht vor Suche und LLM ab
+
+
+def test_rescore_reevaluates_and_replaces_rows(env):
+    assert app.main(["--config", env["cfg"], "--force"]) == 0
+    assert len(env["client"].requests) == 2 and len(env["sent"]) == 1
+    # normaler zweiter Lauf: nichts Neues
+    assert app.main(["--config", env["cfg"], "--force"]) == 0
+    assert len(env["client"].requests) == 2
+    # Neubewertung: beide bewerteten Stellen erneut, Treffer erneut gemeldet, keine doppelten Zeilen
+    assert app.main(["--config", env["cfg"], "--force", "--rescore", "--hours-old", "72"]) == 0
+    assert len(env["client"].requests) == 4 and len(env["sent"]) == 2
+    from src.db import JobDB
+    with JobDB(env["tmp"] / "jobs.db") as db:
+        assert db.count_seen() == 3   # 2 bewertet + 1 ausgeschlossen, nicht 5
+
+
+def test_hours_old_override(env, monkeypatch):
+    seen = []
+    monkeypatch.setattr(app, "scrape_all", lambda c: seen.append(c.hours_old) or ([], {}, []))
+    assert app.main(["--config", env["cfg"], "--force", "--hours-old", "72"]) == 0
+    assert seen == [72]

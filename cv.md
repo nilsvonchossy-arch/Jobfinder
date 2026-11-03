@@ -34,8 +34,9 @@
 - Französisch: B2
 
 ## Was ich suche
-- Werkstudentenjob (bis 25 h/Woche) oder Praktikum (auch Vollzeit) in Wien oder remote
-- Schwerpunkt KI-Integration: KI-Anwendungen in Unternehmen einführen und bauen, Prozesse mit KI automatisieren,
+- Werkstudentenjob (bis 25 h/Woche) oder Praktikum (auch Vollzeit) in Wien oder remote, Homeoffice sehr willkommen
+- Top: KI-Integration – KI-Anwendungen in Unternehmen einführen und bauen, Prozesse mit KI automatisieren,
   Chatbots/Assistenten, Prompting, No-Code/Low-Code-Tools
-- Alternativ: Data Analytics / Business Intelligence (Power BI) oder Digitalisierung
+- Ebenfalls interessant: BWL in Controlling, Finance, Consulting, Marketing und Produktmanagement –
+  gern mit Daten-/Digitalisierungsanteil (Power BI, Reporting)
 - Erste Berufserfahrung im Bürobereich gesucht – Einsteigerstellen ohne Berufserfahrung bevorzugt

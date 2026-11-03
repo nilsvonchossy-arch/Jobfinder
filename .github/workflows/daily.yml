@@ -12,6 +12,14 @@ on:
         description: "Dry run (keine Mail, DB bleibt unverändert, HTML-Vorschau als Artefakt)"
         type: boolean
         default: false
+      rescore:
+        description: "Bereits bewertete Stellen neu bewerten (nach geänderten Präferenzen)"
+        type: boolean
+        default: false
+      hours_old:
+        description: "Zeitraum in Stunden (leer = Wert aus config.yaml, z. B. 72 für die letzten 3 Tage)"
+        type: string
+        default: ""
       test_notification:
         description: "Nur Test-Benachrichtigung schicken (legt ein Test-Issue an, keine Suche, ca. 1 Minute)"
         type: boolean
@@ -28,7 +36,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - name: Uhrzeit prüfen (Wien)
         id: gate
@@ -81,10 +89,16 @@ jobs:
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
           GITHUB_TOKEN: ${{ github.token }}
+          HOURS_OLD: ${{ inputs.hours_old }}
         run: |
           ARGS=""
           if [ "${{ inputs.test_notification }}" = "true" ]; then python main.py --test-notification; exit $?; fi
           if [ "${{ inputs.dry_run }}" = "true" ]; then ARGS="$ARGS --dry-run --csv jobs.csv"; fi
+          if [ "${{ inputs.rescore }}" = "true" ]; then ARGS="$ARGS --rescore"; fi
+          if [ -n "$HOURS_OLD" ]; then
+            case "$HOURS_OLD" in (*[!0-9]*) echo "hours_old muss eine Zahl sein"; exit 2;; esac
+            ARGS="$ARGS --hours-old $HOURS_OLD"
+          fi
           # Manueller Start: Uhrzeit-/"heute schon gelaufen"-Prüfung überspringen
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then ARGS="$ARGS --force"; fi
           python main.py $ARGS

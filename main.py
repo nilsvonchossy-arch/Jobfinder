@@ -33,6 +33,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="Uhrzeit- und 'heute schon gelaufen'-Prüfung ignorieren")
     p.add_argument("--no-score", action="store_true", help="Nur scrapen und filtern, kein LLM")
     p.add_argument("--limit", type=int, default=None, help="Max. Anzahl Jobs fürs Scoring (überschreibt Config)")
+    p.add_argument("--hours-old", type=int, default=None, help="Zeitraum in Stunden (überschreibt hours_old)")
+    p.add_argument("--rescore", action="store_true",
+                   help="Bereits bewertete Stellen erneut bewerten (z. B. nach geänderten Präferenzen)")
     p.add_argument("--csv", metavar="PFAD", help="Neue Jobs (nach Vorfilter) als CSV speichern")
     p.add_argument("--preview", metavar="PFAD", default=None,
                    help="HTML-Mail zusätzlich als Datei speichern (bei --dry-run Default: preview.html)")
@@ -74,6 +77,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     setup_logging(args.verbose)
     cfg = load_config(args.config)
+    if args.hours_old:
+        cfg.hours_old = args.hours_old
     secrets = load_secrets()
     now = datetime.now(VIENNA)
     today = now.date().isoformat()
@@ -136,7 +141,9 @@ def main(argv: list[str] | None = None) -> int:
         if before - len(unique):
             log.info("Remote-Suche: %d Stellen verworfen (nicht in Wien und nicht vollständig remote)",
                      before - len(unique))
-    new_jobs = [j for j in unique if not db.is_seen(j)]
+    new_jobs = [j for j in unique if not db.is_seen(j, ignore_scored=args.rescore)]
+    if args.rescore:
+        log.info("Neubewertung: bereits bewertete Stellen werden erneut bewertet (Zeitraum %d h)", cfg.hours_old)
     exclude_re = build_exclude_regex(cfg.exclude_words)
     candidates, excluded = [], []
     for j in new_jobs:
@@ -165,6 +172,8 @@ def main(argv: list[str] | None = None) -> int:
             result = scorer.score(job)
             if result is None:
                 if persist:
+                    if args.rescore:
+                        db.forget(job)
                     db.mark_seen(job, status="score_failed")
                 continue
             job.score = result
@@ -210,6 +219,8 @@ def main(argv: list[str] | None = None) -> int:
         if persist:
             hit_ids = {id(j) for j in hits}
             for j in scored:
+                if args.rescore:
+                    db.forget(j)
                 db.mark_seen(j, status="scored", score=j.score.score, notified=id(j) in hit_ids)
 
     if errors:

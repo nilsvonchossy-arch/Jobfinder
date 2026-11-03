@@ -76,13 +76,25 @@ class JobDB:
         self.close()
 
     # --- Jobs -------------------------------------------------------------
-    def is_seen(self, job: Job) -> bool:
+    def is_seen(self, job: Job, ignore_scored: bool = False) -> bool:
+        """Schon gesehen? Mit ignore_scored zählen nur ausgeschlossene Stellen (für eine Neubewertung)."""
         url_key, tc_key = job_keys(job)
+        status_filter = " AND status = 'excluded'" if ignore_scored else ""
         row = self.conn.execute(
-            "SELECT 1 FROM seen_jobs WHERE (url_key = ? AND url_key != '') OR tc_key = ? LIMIT 1",
+            "SELECT 1 FROM seen_jobs WHERE ((url_key = ? AND url_key != '') OR tc_key = ?)" + status_filter + " LIMIT 1",
             (url_key, tc_key),
         ).fetchone()
         return row is not None
+
+    def forget(self, job: Job) -> int:
+        """Entfernt bisherige Bewertungen dieser Stelle (vor einer Neubewertung). Gibt die Anzahl Zeilen zurück."""
+        url_key, tc_key = job_keys(job)
+        cur = self.conn.execute(
+            "DELETE FROM seen_jobs WHERE ((url_key = ? AND url_key != '') OR tc_key = ?) AND status != 'excluded'",
+            (url_key, tc_key),
+        )
+        self.conn.commit()
+        return cur.rowcount
 
     def mark_seen(self, job: Job, status: str, score: int | None = None, notified: bool = False) -> None:
         url_key, tc_key = job_keys(job)

@@ -18,6 +18,15 @@ search_terms:
   - Digitalisierung Praktikum
   - Data Analyst Werkstudent
   - Werkstudent Homeoffice
+  # BWL-Bereiche (Controlling, Finance, Consulting, Marketing, Produkt)
+  - Werkstudent Controlling
+  - Controlling Praktikum
+  - Finance Praktikum
+  - Consulting Praktikum
+  - Werkstudent Consulting
+  - Werkstudent Marketing
+  - Marketing Praktikum
+  - Produktmanagement Werkstudent
 
 # linkedin, indeed, google (Google Jobs liefert über jobspy oft nichts – stört aber nicht)
 sites: [linkedin, indeed, google]
@@ -36,11 +45,11 @@ remote_search:
   locations: [Austria, Germany]
   terms:
     - KI Werkstudent remote
-    - AI Werkstudent remote
     - KI Praktikum remote
     - AI Intern remote
     - KI Homeoffice
     - Werkstudent Homeoffice
+    - Werkstudent Marketing remote
   results_wanted: 15
   home_keywords: [Vienna, Wien]
 
@@ -69,18 +78,21 @@ max_jobs_to_score: 200      # Kostendeckel pro Lauf
 max_description_chars: 6000
 # Präferenzen + Bewertungsregeln (gehen 1:1 an das LLM – hier anpassen, wenn sich deine Suche ändert)
 preferences: |
-  Gesucht: Werkstudentenjob oder Praktikum mit Fokus auf KI-Integration.
+  Gesucht: Werkstudentenjob oder Praktikum. Top-Szenario ist KI-Integration, gute BWL-Stellen sind ebenfalls gesucht.
 
-  Inhalt (wichtigstes Kriterium):
-  - Am liebsten: KI-Anwendungen in Unternehmen einführen und bauen – z. B. KI-Use-Cases umsetzen, Prozesse mit KI
-    automatisieren, Chatbots/Assistenten aufsetzen, Prompting, KI-Tools wie ChatGPT, Copilot, Claude, Power Automate,
-    n8n, Make oder Zapier einsetzen. No-Code/Low-Code bevorzugt; einfache Code-Aufgaben (Skripte anpassen,
-    Python-Grundlagen) sind okay.
-  - Plan B: Data/BI- oder Digitalisierungsstellen ohne KI-Bezug (z. B. Power BI, Reporting, Datenanalyse,
-    Prozessdigitalisierung).
+  Inhalt (wichtigstes Kriterium), absteigend nach Wunsch:
+  1. KI-Integration (Top): KI-Anwendungen in Unternehmen einführen und bauen – z. B. KI-Use-Cases umsetzen, Prozesse
+     mit KI automatisieren, Chatbots/Assistenten aufsetzen, Prompting, KI-Tools wie ChatGPT, Copilot, Claude,
+     Power Automate, n8n, Make oder Zapier einsetzen. No-Code/Low-Code bevorzugt; einfache Code-Aufgaben
+     (Skripte anpassen, Python-Grundlagen) sind okay.
+  2. BWL in diesen Bereichen: Controlling, Finance, Consulting/Strategie/Business Analyse, Marketing
+     (inkl. Kommunikation, Social Media, E-Commerce) und Produktmanagement – besonders gern mit Daten-,
+     Digitalisierungs- oder KI-Anteil (Power BI, Reporting, Automatisierung, digitale Tools).
+  3. Data/BI oder Digitalisierung allgemein (Power BI, Reporting, Datenanalyse, Prozessdigitalisierung).
+  - Weniger interessant: andere BWL-Bereiche wie Vertrieb/Sales (v. a. Kaltakquise), HR, Einkauf, Logistik,
+    Operations, reine Assistenz/Backoffice.
   - Nicht gesucht: reine Programmier-/Entwicklerstellen (Softwareentwicklung, ML-/Data-Engineering mit hohen
-    Programmieranforderungen) und Stellen ohne Bezug zu KI, Daten oder Digitalisierung (z. B. Sales, HR, Legal,
-    Marketing, Gastronomie).
+    Programmieranforderungen) und Stellen ohne Wirtschaftsbezug (z. B. Gastronomie, Pflege, Technik, Legal).
 
   Rahmen:
   - Werkstudenten-/Teilzeitjob: bis 25 Stunden pro Woche.
@@ -88,12 +100,16 @@ preferences: |
   - Ort: Wien (vor Ort oder hybrid) oder komplett remote bei Firmen in Österreich oder Deutschland.
   - Homeoffice ist ein großer Pluspunkt: am liebsten komplett remote, sonst möglichst viele Homeoffice-Tage.
 
-  Bewertungsregeln (Obergrenzen, die niedrigste zählt):
-  - 8–10 nur, wenn KI ein wesentlicher Teil der Tätigkeit ist und Rahmen und Profil passen.
+  Bewertungsregeln – Obergrenzen je Kategorie (gelten mehrere, zählt die niedrigste):
+  - KI-Integration (Punkt 1) als wesentlicher Teil der Tätigkeit: 8–10, wenn Rahmen und Profil passen.
+  - BWL-Bereich aus Punkt 2 mit Daten-/Digitalisierungs-/KI-Anteil: höchstens 8.
+  - BWL-Bereich aus Punkt 2 ohne solchen Anteil: höchstens 7.
+  - Data/BI/Digitalisierung (Punkt 3) ohne Bezug zu den BWL-Bereichen aus Punkt 2: höchstens 7.
+  - Weniger interessante BWL-Bereiche (Sales, HR, Einkauf, Logistik, Operations, Assistenz): höchstens 5.
+  - Ohne Wirtschaftsbezug: höchstens 3.
   - Homeoffice-Bonus: Ist die Stelle remote oder bietet regelmäßig Homeoffice, gib 1 Punkt mehr als einer sonst
-    gleichwertigen Stelle vor Ort (die Obergrenzen gelten trotzdem). Erwähne Homeoffice in der Begründung.
-  - Plan-B-Stelle (Data/BI/Digitalisierung ohne KI-Bezug): höchstens 7.
-  - Kein Bezug zu KI, Daten oder Digitalisierung: höchstens 4.
+    gleichwertigen Stelle vor Ort. Bei den Kategorien "höchstens 7" und "höchstens 8" darf der Bonus die Obergrenze
+    um 1 überschreiten (nie über 10). Erwähne Homeoffice in der Begründung.
   - Reine Entwicklerstelle oder Programmieren als Kernanforderung (z. B. "sehr gute Python-/Java-Kenntnisse",
     Software Engineering): höchstens 5.
   - Werkstudenten-/Teilzeitjob mit klar mehr als 25 h/Woche ohne Möglichkeit für weniger: höchstens 5.

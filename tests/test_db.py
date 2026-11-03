@@ -41,3 +41,15 @@ def test_persists_to_file(tmp_path):
     with JobDB(path) as db:
         assert db.is_seen(job())
         assert db.count_seen() == 1
+
+
+def test_rescore_helpers():
+    db = JobDB(":memory:")
+    scored = job()
+    excluded = job(title="Senior Dev", url="https://www.linkedin.com/jobs/view/777")
+    db.mark_seen(scored, status="scored", score=4)
+    db.mark_seen(excluded, status="excluded")
+    assert db.is_seen(scored) and not db.is_seen(scored, ignore_scored=True)
+    assert db.is_seen(excluded, ignore_scored=True)          # Ausgeschlossene bleiben ausgeschlossen
+    assert db.forget(scored) == 1 and not db.is_seen(scored)
+    assert db.forget(excluded) == 0 and db.is_seen(excluded)  # forget lässt Ausschlüsse stehen
