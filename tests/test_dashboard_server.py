@@ -87,3 +87,21 @@ def test_static_files_and_traversal(server):
     assert request(server, "GET", "/app.js")[0] == 200
     assert request(server, "GET", "/../config.yaml")[0] == 404
     assert request(server, "GET", "/%2e%2e/config.yaml")[0] == 404
+
+
+def test_request_allowed_local_and_codespace():
+    from dashboard import codespace_host, request_allowed
+    cs = codespace_host(8501, {"CODESPACE_NAME": "nils-abc", "GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN": "app.github.dev"})
+    assert cs == "nils-abc-8501.app.github.dev"
+    assert codespace_host(8501, {}) is None
+    # lokal
+    assert request_allowed("localhost:8501", None, 8501, None)
+    assert request_allowed("127.0.0.1:8501", "http://localhost:8501", 8501, None)
+    assert not request_allowed("evil.example", None, 8501, None)
+    assert not request_allowed("localhost:8501", "http://localhost:9999", 8501, None)
+    # Codespace
+    assert request_allowed(cs, f"https://{cs}", 8501, cs)
+    assert not request_allowed(cs, None, 8501, None)                      # ohne Codespace-Umgebung gesperrt
+    assert not request_allowed(cs, f"http://{cs}", 8501, cs)              # nur https
+    assert not request_allowed("other-8501.app.github.dev", None, 8501, cs)
+    assert not request_allowed(cs, "https://evil.example", 8501, cs)

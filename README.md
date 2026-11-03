@@ -76,7 +76,24 @@ python -m pytest -q
 | `--force` | Uhrzeit-Prüfung (ab 7:00 Wien) und „heute schon gelaufen“ ignorieren |
 | `-v` | ausführliches Log (u. a. welche Stelle wegen welches Wortes ausgeschlossen wurde) |
 
-## Dashboard (lokal am Laptop)
+## Dashboard auf dem iPad (GitHub Codespace)
+
+Auf dem iPad läuft kein Python – das Dashboard läuft dort in einem **GitHub Codespace** (kleiner Cloud-Rechner zu
+diesem Repo) und wird in Safari geöffnet. Nur du hast Zugriff (GitHub-Login), kein weiteres Konto nötig. Persönliche
+GitHub-Konten haben 60 Codespace-Stunden pro Monat frei.
+
+1. In Safari öffnen: <https://codespaces.new/nilsvonchossy-arch/Jobfinder> → **Create codespace**.
+   Beim ersten Mal dauert das 2–3 Minuten (Python-Pakete werden installiert).
+2. Das Dashboard startet automatisch und lädt die neuesten Jobs. Unten im Bereich **PORTS** bei
+   *Jobfinder-Dashboard (8501)* aufs **Globus-Symbol** tippen → das Dashboard öffnet sich in einem neuen Tab.
+3. Im Dashboard-Tab: *Teilen* → **Zum Home-Bildschirm**.
+4. Später: <https://github.com/codespaces> öffnen und deinen Jobfinder-Codespace antippen, um ihn zu wecken
+   (nach 30 Minuten ohne Nutzung schläft er ein, der Start dauert ca. 30–60 Sekunden).
+
+Status und Notizen liegen im Codespace (`data/meine_status.db`) und bleiben erhalten, solange der Codespace existiert.
+GitHub löscht Codespaces nach 30 Tagen ohne Nutzung – einmal im Monat öffnen reicht.
+
+## Dashboard auf dem Laptop (Mac/Windows)
 
 Eine kleine Web-App im Apple-Stil, die nur auf deinem Laptop läuft. Sie zeigt alle bewerteten Stellen mit Score,
 Begründung, Skills und 🏠-Homeoffice-Markierung. Pro Stelle setzt du einen Status (Neu, Gemerkt, Beworben, Gespräch,

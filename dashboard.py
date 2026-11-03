@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import mimetypes
+import os
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -63,6 +64,29 @@ class App:
             return {"message": sync_from_github(self.root, self.db_path)}
 
 
+LOCAL_HOSTS = ("localhost", "127.0.0.1")
+
+
+def codespace_host(port: int, env=os.environ) -> str | None:
+    """Private Weiterleitungs-Adresse, wenn das Dashboard in einem GitHub Codespace läuft (z. B. fürs iPad)."""
+    name, domain = env.get("CODESPACE_NAME"), env.get("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN")
+    return f"{name}-{port}.{domain}".lower() if name and domain else None
+
+
+def request_allowed(host_header: str, origin: str | None, port: int, codespace: str | None) -> bool:
+    """Nur Aufrufe an localhost bzw. die eigene Codespace-Adresse annehmen (Schutz gegen DNS-Rebinding und
+    Anfragen fremder Webseiten)."""
+    host = (host_header or "").split(":")[0].lower()
+    if host not in LOCAL_HOSTS and not (codespace and host == codespace):
+        return False
+    if origin:
+        o = urlsplit(origin)
+        if o.hostname in LOCAL_HOSTS and o.port == port:
+            return True
+        return bool(codespace and o.hostname == codespace and o.scheme == "https")
+    return True
+
+
 def make_handler(app: App, port_ref: list[int]):
     class Handler(BaseHTTPRequestHandler):
         server_version = "Jobfinder"
@@ -86,15 +110,9 @@ def make_handler(app: App, port_ref: list[int]):
             self._send(code, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
         def _host_ok(self) -> bool:
-            """Nur Aufrufe an localhost annehmen (Schutz gegen DNS-Rebinding / fremde Seiten)."""
-            host = (self.headers.get("Host") or "").split(":")[0]
-            if host not in ("localhost", "127.0.0.1"):
-                return False
-            origin = self.headers.get("Origin")
-            if origin:
-                o = urlsplit(origin)
-                return o.hostname in ("localhost", "127.0.0.1") and o.port == port_ref[0]
-            return True
+            port = port_ref[0]
+            return request_allowed(self.headers.get("Host") or "", self.headers.get("Origin"), port,
+                                   codespace_host(port))
 
         # --- Routen -------------------------------------------------------
         def do_GET(self) -> None:
@@ -144,8 +162,9 @@ def serve(app: App, port: int, open_browser: bool = True) -> None:
     port_ref = [port]
     server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, port_ref))
     port_ref[0] = server.server_address[1]
-    url = f"http://localhost:{port_ref[0]}"
-    print(f"Jobfinder-Dashboard läuft auf {url}  (Beenden mit Strg+C)")
+    cs = codespace_host(port_ref[0])
+    url = f"https://{cs}" if cs else f"http://localhost:{port_ref[0]}"
+    print(f"Jobfinder-Dashboard läuft auf {url}  (Beenden mit Strg+C)", flush=True)
     if open_browser:
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
     try:
@@ -160,8 +179,15 @@ def main() -> None:
     p = argparse.ArgumentParser(description="Lokales Job-Dashboard")
     p.add_argument("--port", type=int, default=8501)
     p.add_argument("--no-browser", action="store_true", help="Browser nicht automatisch öffnen")
+    p.add_argument("--sync", action="store_true", help="Beim Start die neuesten Jobs von GitHub laden")
     args = p.parse_args()
-    serve(App(), args.port, open_browser=not args.no_browser)
+    app = App()
+    if args.sync:
+        try:
+            print(app.sync()["message"], flush=True)
+        except RuntimeError as exc:
+            print(f"Jobs konnten nicht geladen werden: {exc}", flush=True)
+    serve(app, args.port, open_browser=not args.no_browser)
 
 
 if __name__ == "__main__":
