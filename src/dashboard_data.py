@@ -28,6 +28,7 @@ class JobRow:
     first_seen: datetime
     date_posted: str
     notified: bool
+    arbeitsmodell: str = "unbekannt"
     status: str = DEFAULT_STATUS
     note: str = ""
 
@@ -53,7 +54,8 @@ def load_jobs(db_path: str | Path) -> list[JobRow]:
         cols = {r[1] for r in conn.execute("PRAGMA table_info(seen_jobs)")}
         if not cols:
             return []
-        extra = [c for c in ("begruendung", "passende_skills", "fehlende_skills", "date_posted") if c in cols]
+        extra = [c for c in ("begruendung", "passende_skills", "fehlende_skills", "date_posted", "arbeitsmodell")
+                 if c in cols]
         select = ", ".join(["url_key", "title", "company", "location", "url", "site", "score", "notified", "first_seen", *extra])
         rows = conn.execute(
             f"SELECT {select} FROM seen_jobs WHERE status = 'scored' ORDER BY first_seen DESC, score DESC"
@@ -83,6 +85,7 @@ def load_jobs(db_path: str | Path) -> list[JobRow]:
             first_seen=datetime.fromisoformat(d["first_seen"]),
             date_posted=d.get("date_posted") or "",
             notified=bool(d["notified"]),
+            arbeitsmodell=d.get("arbeitsmodell") or "unbekannt",
         ))
     return jobs
 
@@ -136,6 +139,7 @@ def filter_jobs(
     sites: list[str] | None = None,
     text: str = "",
     now: datetime | None = None,
+    homeoffice_only: bool = False,
 ) -> list[JobRow]:
     now = now or datetime.now(timezone.utc)
     text = text.strip().lower()
@@ -148,6 +152,8 @@ def filter_jobs(
         if days is not None and (now - j.first_seen).days >= days:
             continue
         if sites and j.site not in sites:
+            continue
+        if homeoffice_only and j.arbeitsmodell not in ("remote", "hybrid"):
             continue
         if text and text not in f"{j.title} {j.company} {j.location} {j.begruendung}".lower():
             continue

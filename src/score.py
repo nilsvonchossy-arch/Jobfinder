@@ -20,8 +20,9 @@ SCORE_SCHEMA = {
         "begruendung": {"type": "string"},
         "passende_skills": {"type": "array", "items": {"type": "string"}},
         "fehlende_skills": {"type": "array", "items": {"type": "string"}},
+        "arbeitsmodell": {"type": "string", "enum": ["remote", "hybrid", "vor_ort", "unbekannt"]},
     },
-    "required": ["score", "begruendung", "passende_skills", "fehlende_skills"],
+    "required": ["score", "begruendung", "passende_skills", "fehlende_skills", "arbeitsmodell"],
     "additionalProperties": False,
 }
 
@@ -47,9 +48,12 @@ Obergrenzen aus den Präferenzen haben Vorrang vor der Skala. Gelten mehrere, z�
 Fehlt der Stundenumfang in der Anzeige, bewerte nach Titel und Kontext ohne Abzug und erwähne die Unsicherheit.
 
 Antworte ausschließlich mit JSON in diesem Format:
-{{"score": <0-10>, "begruendung": "<höchstens 2 kurze Sätze, max. 250 Zeichen>", "passende_skills": ["..."], "fehlende_skills": ["..."]}}
+{{"score": <0-10>, "begruendung": "<höchstens 2 kurze Sätze, max. 250 Zeichen>", "passende_skills": ["..."], "fehlende_skills": ["..."], "arbeitsmodell": "<remote|hybrid|vor_ort|unbekannt>"}}
 Die Begründung richtet sich direkt an den Studenten (Du-Form) und nennt den wichtigsten Grund für den Score,
-bei Abzug den Grund dafür. Skills jeweils kurz (1–3 Wörter), maximal 5 pro Liste."""
+bei Abzug den Grund dafür. Skills jeweils kurz (1–3 Wörter), maximal 5 pro Liste.
+arbeitsmodell laut Anzeige: "remote" = vollständig oder überwiegend von zu Hause; "hybrid" = regelmäßig
+Homeoffice-Tage möglich; "vor_ort" = ausdrücklich Präsenz ohne Homeoffice; "unbekannt" = nicht erwähnt.
+Rate nicht – ohne Angabe in der Anzeige ist es "unbekannt"."""
 
 USER_TEMPLATE = """Bewerte diese Stelle:
 
@@ -65,7 +69,8 @@ Beschreibung:
 
 RETRY_HINT = (
     "Deine letzte Antwort war kein gültiges JSON im geforderten Format ({error}). "
-    "Antworte jetzt nur mit dem JSON-Objekt; score muss eine ganze Zahl von 0 bis 10 sein."
+    "Antworte jetzt nur mit dem JSON-Objekt; score muss eine ganze Zahl von 0 bis 10 sein, "
+    "arbeitsmodell einer von remote, hybrid, vor_ort, unbekannt."
 )
 
 _FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)

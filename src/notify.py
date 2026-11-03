@@ -9,13 +9,26 @@ from datetime import datetime
 from email.message import EmailMessage
 
 from .config import Secrets
-from .models import Job
+from .models import WORK_MODE_RANK, Job
 
 log = logging.getLogger(__name__)
 
 SMTP_HOST = "smtp.gmail.com"
 SMTP_PORT = 465
 SITE_NAMES = {"linkedin": "LinkedIn", "indeed": "Indeed", "google": "Google Jobs"}
+HOMEOFFICE_BADGES = {
+    "remote": ("🏠 Remote", "#15803d", "#dcfce7"),
+    "hybrid": ("🏠 Hybrid / Homeoffice", "#1d4ed8", "#dbeafe"),
+}
+HOMEOFFICE_TEXT = {"remote": "🏠 Remote", "hybrid": "🏠 Hybrid/Homeoffice"}
+
+
+def _homeoffice_badge(mode: str) -> str:
+    if mode not in HOMEOFFICE_BADGES:
+        return ""
+    label, fg, bg = HOMEOFFICE_BADGES[mode]
+    return (f'<span style="display:inline-block;margin-top:6px;padding:2px 8px;border-radius:10px;background:{bg};'
+            f'color:{fg};font-size:12px;font-weight:600;">{label}</span>')
 
 
 def build_subject(n: int, now: datetime) -> str:
@@ -56,6 +69,7 @@ def _job_card(job: Job) -> str:
         <td style="vertical-align:top;">
           <a href="{e(job.url)}" style="font-size:16px;font-weight:600;color:#111827;text-decoration:none;">{e(job.title)}</a>
           <div style="font-size:13px;color:#6b7280;margin-top:2px;">{e(meta)}</div>
+          {_homeoffice_badge(s.arbeitsmodell)}
         </td>
         <td style="vertical-align:top;text-align:right;width:56px;">
           <span style="display:inline-block;min-width:40px;padding:4px 8px;border-radius:6px;background:{_badge_color(s.score)};
@@ -74,6 +88,11 @@ def _job_card(job: Job) -> str:
 </td></tr>"""
 
 
+def _homeoffice_summary(jobs: list[Job]) -> str:
+    n = sum(1 for j in jobs if j.score and j.score.has_homeoffice)
+    return f"🏠 {n} davon mit Homeoffice/Remote. " if n else ""
+
+
 def build_html(jobs: list[Job], now: datetime) -> str:
     cards = "".join(_job_card(j) for j in jobs)
     title = html.escape(build_subject(len(jobs), now))
@@ -87,7 +106,8 @@ def build_html(jobs: list[Job], now: datetime) -> str:
         <tr><td style="padding:0 0 16px 0;">
           <h1 style="margin:0;font-size:20px;color:#111827;">{title}</h1>
           <p style="margin:4px 0 0 0;font-size:13px;color:#6b7280;">
-            Sortiert nach Passung. Bewertet automatisch – bitte vor einer Bewerbung selbst prüfen.</p>
+            {html.escape(_homeoffice_summary(jobs))}Sortiert nach Passung, bei Gleichstand Homeoffice zuerst.
+            Bewertet automatisch – bitte vor einer Bewerbung selbst prüfen.</p>
         </td></tr>
         {cards}
         <tr><td style="font-size:11px;color:#9ca3af;text-align:center;padding-top:8px;">
@@ -99,11 +119,11 @@ def build_html(jobs: list[Job], now: datetime) -> str:
 
 
 def build_text(jobs: list[Job], now: datetime) -> str:
-    lines = [build_subject(len(jobs), now), ""]
+    lines = [build_subject(len(jobs), now), _homeoffice_summary(jobs).strip(), ""]
     for j in jobs:
         s = j.score
         lines += [
-            f"[{s.score}/10] {j.title}",
+            f"[{s.score}/10] {j.title}" + (f"  {HOMEOFFICE_TEXT[s.arbeitsmodell]}" if s.has_homeoffice else ""),
             f"  {j.company} · {j.location}",
             f"  {s.begruendung}",
             f"  {j.url}",
@@ -128,7 +148,8 @@ def send_mail(subject: str, jobs: list[Job], now: datetime, secrets: Secrets) ->
 
 def print_console(jobs: list[Job], min_score: int) -> None:
     """Ausgabe für --dry-run: alle bewerteten Jobs, Treffer markiert."""
-    ranked = sorted(jobs, key=lambda j: j.score.score if j.score else -1, reverse=True)
+    ranked = sorted(jobs, key=lambda j: (-(j.score.score if j.score else -1),
+                                         WORK_MODE_RANK.get(j.score.arbeitsmodell if j.score else "", 2)))
     hits = sum(1 for j in ranked if j.score and j.score.score >= min_score)
     print()
     print("=" * 100)
@@ -137,7 +158,8 @@ def print_console(jobs: list[Job], min_score: int) -> None:
     for j in ranked:
         s = j.score
         mark = "★" if s.score >= min_score else " "
-        print(f"{mark} {s.score:>2}/10  {j.title[:70]}")
+        ho = f"  [{HOMEOFFICE_TEXT[s.arbeitsmodell]}]" if s.has_homeoffice else ""
+        print(f"{mark} {s.score:>2}/10  {j.title[:70]}{ho}")
         print(f"          {j.company} · {j.location} · {j.site}")
         print(f"          {s.begruendung}")
         if s.passende_skills:

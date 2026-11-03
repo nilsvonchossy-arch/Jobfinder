@@ -80,3 +80,22 @@ class TestScorer:
     def test_description_truncated(self):
         msg = build_user_message(make_job("x" * 500), max_chars=50)
         assert "[... gekürzt]" in msg and "x" * 51 not in msg
+
+
+class TestArbeitsmodell:
+    def test_default_unknown_when_missing(self):
+        assert parse_score_json(json.dumps(VALID)).arbeitsmodell == "unbekannt"
+
+    @pytest.mark.parametrize("raw,expected", [
+        ("remote", "remote"), ("Remote", "remote"), ("Home Office", "remote"), ("hybrid", "hybrid"),
+        ("vor_ort", "vor_ort"), ("vor Ort", "vor_ort"), ("unbekannt", "unbekannt"), ("irgendwas", "unbekannt"),
+    ])
+    def test_normalized(self, raw, expected):
+        r = parse_score_json(json.dumps({**VALID, "arbeitsmodell": raw}))
+        assert r.arbeitsmodell == expected
+        assert r.has_homeoffice == (expected in ("remote", "hybrid"))
+
+    def test_schema_requires_arbeitsmodell(self):
+        from src.score import SCORE_SCHEMA
+        assert "arbeitsmodell" in SCORE_SCHEMA["required"]
+        assert SCORE_SCHEMA["properties"]["arbeitsmodell"]["enum"] == ["remote", "hybrid", "vor_ort", "unbekannt"]

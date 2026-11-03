@@ -9,9 +9,10 @@ from src.db import JobDB
 from src.models import Job, ScoreResult
 
 
-def scored_job(title, score, url, site="linkedin"):
+def scored_job(title, score, url, site="linkedin", mode="unbekannt"):
     j = Job(title=title, company="ACME", location="Wien", url=url, site=site, date_posted="2026-11-03")
-    j.score = ScoreResult(score=score, begruendung=f"Begründung {title}", passende_skills=["Excel"], fehlende_skills=["SQL"])
+    j.score = ScoreResult(score=score, begruendung=f"Begründung {title}", passende_skills=["Excel"],
+                          fehlende_skills=["SQL"], arbeitsmodell=mode)
     return j
 
 
@@ -19,7 +20,8 @@ def scored_job(title, score, url, site="linkedin"):
 def db_path(tmp_path):
     path = tmp_path / "jobs.db"
     with JobDB(path) as db:
-        db.mark_seen(scored_job("Werkstudent BI", 9, "https://www.linkedin.com/jobs/view/1"), status="scored", notified=True)
+        db.mark_seen(scored_job("Werkstudent BI", 9, "https://www.linkedin.com/jobs/view/1", mode="remote"),
+                     status="scored", notified=True)
         db.mark_seen(scored_job("Praktikum HR", 5, "https://at.indeed.com/viewjob?jk=a", site="indeed"), status="scored")
         db.mark_seen(Job("Senior Dev", "X", "Wien", "https://www.linkedin.com/jobs/view/2", "linkedin"), status="excluded")
     return path
@@ -107,3 +109,9 @@ def test_sync_without_state_branch(tmp_path):
     subprocess.run(["git", "clone", "-q", str(tmp_path / "r.git"), str(tmp_path / "l")], check=True, capture_output=True)
     with pytest.raises(RuntimeError, match="noch keinen Branch"):
         sync_from_github(tmp_path / "l", tmp_path / "l" / "data" / "jobs.db")
+
+
+def test_homeoffice_filter(db_path):
+    jobs = load_jobs(db_path)
+    assert {j.title: j.arbeitsmodell for j in jobs} == {"Werkstudent BI": "remote", "Praktikum HR": "unbekannt"}
+    assert [j.title for j in filter_jobs(jobs, homeoffice_only=True)] == ["Werkstudent BI"]

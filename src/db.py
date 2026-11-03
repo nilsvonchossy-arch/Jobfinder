@@ -46,6 +46,7 @@ EXTRA_COLUMNS = {
     "job_type": "TEXT",
     "is_remote": "INTEGER",
     "search_term": "TEXT",
+    "arbeitsmodell": "TEXT",
 }
 
 
@@ -91,8 +92,9 @@ class JobDB:
         self.conn.execute(
             """INSERT INTO seen_jobs
                (url_key, tc_key, title, company, location, url, site, status, score, notified, first_seen,
-                begruendung, passende_skills, fehlende_skills, date_posted, job_type, is_remote, search_term)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                begruendung, passende_skills, fehlende_skills, date_posted, job_type, is_remote, search_term,
+                arbeitsmodell)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 url_key, tc_key, job.title, job.company, job.location, job.url, job.site,
                 status, score, int(notified), datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -101,6 +103,7 @@ class JobDB:
                 json.dumps(s.fehlende_skills, ensure_ascii=False) if s else None,
                 job.date_posted or None, job.job_type or None,
                 None if job.is_remote is None else int(job.is_remote), job.search_term or None,
+                s.arbeitsmodell if s else None,
             ),
         )
         self.conn.commit()

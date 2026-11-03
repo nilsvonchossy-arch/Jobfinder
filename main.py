@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 from src.config import load_config, load_cv, load_secrets
 from src.db import JobDB
 from src.filters import build_exclude_regex, dedup_in_run, excluded_word, remote_ok
-from src.models import Job
+from src.models import WORK_MODE_RANK, Job
 from src.scrape import scrape_all
 
 VIENNA = ZoneInfo("Europe/Vienna")
@@ -147,8 +147,9 @@ def main(argv: list[str] | None = None) -> int:
             log.info("[%d/%d] %2d/10  %s – %s", i, min(limit, len(candidates)), result.score, job.title, job.company)
         scorer.log_usage()
 
+    # Bester Score zuerst; bei gleichem Score Homeoffice (remote vor hybrid) zuerst
     hits = sorted((j for j in scored if j.score and j.score.score >= cfg.min_score),
-                  key=lambda j: j.score.score, reverse=True)
+                  key=lambda j: (-j.score.score, WORK_MODE_RANK.get(j.score.arbeitsmodell, 2)))
 
     if args.csv:
         write_csv(args.csv, scored if need_llm else candidates)

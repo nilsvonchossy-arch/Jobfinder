@@ -13,6 +13,7 @@ search_terms:
   - Automatisierung
   - Digitalisierung
   - Data Analyst
+  - Werkstudent Homeoffice
 
 # linkedin, indeed, google (Google Jobs liefert über jobspy oft nichts – stört aber nicht)
 sites: [linkedin, indeed, google]
@@ -34,6 +35,8 @@ remote_search:
     - AI Werkstudent remote
     - KI Praktikum remote
     - AI Intern remote
+    - KI Homeoffice
+    - Werkstudent Homeoffice
   results_wanted: 15
   home_keywords: [Vienna, Wien]
 
@@ -79,9 +82,12 @@ preferences: |
   - Werkstudenten-/Teilzeitjob: bis 25 Stunden pro Woche.
   - Praktikum: auch Vollzeit möglich.
   - Ort: Wien (vor Ort oder hybrid) oder komplett remote bei Firmen in Österreich oder Deutschland.
+  - Homeoffice ist ein großer Pluspunkt: am liebsten komplett remote, sonst möglichst viele Homeoffice-Tage.
 
   Bewertungsregeln (Obergrenzen, die niedrigste zählt):
   - 8–10 nur, wenn KI ein wesentlicher Teil der Tätigkeit ist und Rahmen und Profil passen.
+  - Homeoffice-Bonus: Ist die Stelle remote oder bietet regelmäßig Homeoffice, gib 1 Punkt mehr als einer sonst
+    gleichwertigen Stelle vor Ort (die Obergrenzen gelten trotzdem). Erwähne Homeoffice in der Begründung.
   - Plan-B-Stelle (Data/BI/Digitalisierung ohne KI-Bezug): höchstens 7.
   - Kein Bezug zu KI, Daten oder Digitalisierung: höchstens 4.
   - Reine Entwicklerstelle oder Programmieren als Kernanforderung (z. B. "sehr gute Python-/Java-Kenntnisse",

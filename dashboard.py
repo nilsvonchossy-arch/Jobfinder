@@ -11,6 +11,7 @@ import streamlit as st
 
 from src.config import load_config
 from src.dashboard_data import STATUSES, StatusStore, filter_jobs, load_jobs, sync_from_github
+from src.models import WORK_MODE_RANK
 
 ROOT = Path(__file__).resolve().parent
 cfg = load_config(ROOT / "config.yaml")
@@ -19,6 +20,7 @@ STATUS_PATH = ROOT / "data" / "meine_status.db"   # nur lokal, wird nie hochgela
 
 SITE_NAMES = {"linkedin": "LinkedIn", "indeed": "Indeed", "google": "Google Jobs"}
 PERIODS = {"Heute": 1, "Letzte 7 Tage": 7, "Letzte 30 Tage": 30, "Alle": None}
+HOMEOFFICE_LABELS = {"remote": ":green-background[🏠 Remote]", "hybrid": ":blue-background[🏠 Hybrid]"}
 
 st.set_page_config(page_title="Jobfinder", page_icon="💼", layout="wide")
 
@@ -79,8 +81,9 @@ with st.sidebar:
         "Status", STATUSES, default=[s for s in STATUSES if s not in ("Absage", "Uninteressant")]
     )
     sites = st.multiselect("Börse", list(SITE_NAMES), format_func=SITE_NAMES.get, placeholder="Alle Börsen")
+    homeoffice_only = st.toggle("🏠 Nur mit Homeoffice (Remote/Hybrid)")
     text = st.text_input("Suche (Titel, Firma, Ort, Begründung)")
-    sort = st.radio("Sortierung", ["Neueste zuerst", "Bester Score zuerst"], horizontal=True)
+    sort = st.radio("Sortierung", ["Neueste zuerst", "Bester Score zuerst", "Homeoffice zuerst"])
 
 # --- Daten -------------------------------------------------------------------------
 all_jobs = status_store().apply(load_jobs(DB_PATH))
@@ -95,17 +98,20 @@ if not all_jobs:
     st.stop()
 
 jobs = filter_jobs(all_jobs, min_score=min_score, statuses=statuses or None, days=PERIODS[period],
-                   sites=sites or None, text=text)
+                   sites=sites or None, text=text, homeoffice_only=homeoffice_only)
 if sort == "Bester Score zuerst":
-    jobs.sort(key=lambda j: (j.score or 0, j.first_seen), reverse=True)
+    jobs.sort(key=lambda j: (-(j.score or 0), WORK_MODE_RANK.get(j.arbeitsmodell, 2)))
+elif sort == "Homeoffice zuerst":
+    jobs.sort(key=lambda j: (WORK_MODE_RANK.get(j.arbeitsmodell, 2), -(j.score or 0)))
 
 # --- Kennzahlen ---------------------------------------------------------------------
 recent_hits = filter_jobs(all_jobs, min_score=cfg.min_score, days=7)
-c1, c2, c3, c4 = st.columns(4)
+c1, c2, c3, c4, c5 = st.columns(5)
 c1.metric("Angezeigt", len(jobs))
-c2.metric(f"Top-Treffer (≥ {cfg.min_score}) letzte 7 Tage", len(recent_hits))
-c3.metric("Gemerkt", sum(j.status == "Gemerkt" for j in all_jobs))
-c4.metric("Beworben", sum(j.status in ("Beworben", "Gespräch") for j in all_jobs))
+c2.metric(f"Top-Treffer (≥ {cfg.min_score}) 7 Tage", len(recent_hits))
+c3.metric("davon mit Homeoffice", sum(j.arbeitsmodell in ("remote", "hybrid") for j in recent_hits))
+c4.metric("Gemerkt", sum(j.status == "Gemerkt" for j in all_jobs))
+c5.metric("Beworben", sum(j.status in ("Beworben", "Gespräch") for j in all_jobs))
 
 if not jobs:
     st.info("Keine Stellen für diese Filter. Mindestscore senken oder Zeitraum erweitern.")
@@ -118,7 +124,7 @@ if len(jobs) > MAX_SHOWN:
 # --- Liste ---------------------------------------------------------------------------
 for j in jobs[:MAX_SHOWN]:
     with st.container(border=True):
-        head, badge = st.columns([12, 1])
+        head, badge = st.columns([10, 2])
         head.markdown(f"#### [{j.title}]({j.url})")
         meta = " · ".join(x for x in (
             j.company, j.location, SITE_NAMES.get(j.site, j.site),
@@ -126,6 +132,8 @@ for j in jobs[:MAX_SHOWN]:
         ) if x)
         head.caption(meta)
         badge.markdown(score_badge(j.score))
+        if j.arbeitsmodell in HOMEOFFICE_LABELS:
+            badge.markdown(HOMEOFFICE_LABELS[j.arbeitsmodell])
 
         if j.begruendung:
             st.write(j.begruendung)
