@@ -10,6 +10,15 @@ from pydantic import BaseModel, Field, field_validator
 SUPPORTED_SITES = {"linkedin", "indeed", "google"}
 
 
+class RemoteSearch(BaseModel):
+    """Zusätzliche Suche nach Remote-Stellen (nur LinkedIn unterstützt Remote + 'letzte 24 h')."""
+    locations: list[str] = Field(default_factory=lambda: ["Austria"])
+    terms: list[str] = Field(default_factory=list)
+    results_wanted: int = 15
+    # Stellen in diesen Orten gelten immer als passend; alle anderen müssen vollständig remote sein
+    home_keywords: list[str] = Field(default_factory=lambda: ["Vienna", "Wien"])
+
+
 class Config(BaseModel):
     search_terms: list[str]
     sites: list[str] = Field(default_factory=lambda: ["linkedin", "indeed", "google"])
@@ -19,6 +28,7 @@ class Config(BaseModel):
     hours_old: int = 24
     results_wanted: int = 20
     pause_seconds: tuple[float, float] = (3.0, 6.0)
+    remote_search: RemoteSearch | None = None
 
     exclude_words: list[str] = Field(default_factory=list)
 

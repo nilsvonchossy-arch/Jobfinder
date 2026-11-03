@@ -26,7 +26,7 @@
 ## Skills
 - Tools: Microsoft Excel (fortgeschritten), Power BI, PowerPoint, Word
 - Kenntnisse: Grundlagen KI / generative KI, Datenaufbereitung mit Power BI, Statistik
-- Noch keine Programmiererfahrung angegeben (z. B. Python/SQL)
+- Programmierung: bisher keine Erfahrung; offen für einfache Code-Aufgaben (z. B. Skripte anpassen, Python-Grundlagen)
 
 ## Sprachen
 - Deutsch: Muttersprache
@@ -34,6 +34,8 @@
 - Französisch: B2
 
 ## Was ich suche
-- Werkstudenten-, Praktikums- oder Studentenjob in Wien, Teilzeit neben dem Studium (max. 20 Stunden/Woche)
-- Interesse an: Data Analytics / Business Intelligence, Digitalisierung, KI, Consulting
+- Werkstudentenjob (bis 25 h/Woche) oder Praktikum (auch Vollzeit) in Wien oder remote
+- Schwerpunkt KI-Integration: KI-Anwendungen in Unternehmen einführen und bauen, Prozesse mit KI automatisieren,
+  Chatbots/Assistenten, Prompting, No-Code/Low-Code-Tools
+- Alternativ: Data Analytics / Business Intelligence (Power BI) oder Digitalisierung
 - Erste Berufserfahrung im Bürobereich gesucht – Einsteigerstellen ohne Berufserfahrung bevorzugt

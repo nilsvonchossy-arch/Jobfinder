@@ -36,7 +36,9 @@ pip install -r requirements.txt
 ```
 
 1. **`cv.md` ausfüllen.** Stichpunkte reichen; je konkreter Skills und Stundenwunsch, desto besser die Scores.
-2. **`config.yaml` anpassen**: Suchbegriffe, Ausschlusswörter, `min_score`, Präferenzen.
+2. **`config.yaml` anpassen**: Suchbegriffe, Remote-Suche, Ausschlusswörter, `min_score` und `preferences`.
+   `preferences` enthält auch die Bewertungsregeln (z. B. „Plan-B-Stelle höchstens 7“) und geht wörtlich an das LLM –
+   wenn sich deine Suche ändert, reicht es, diesen Text anzupassen.
 3. **Secrets als Umgebungsvariablen setzen** (nie ins Repo schreiben):
 
 ```bash
@@ -162,5 +164,9 @@ GitHub Actions braucht pro Lauf etwa 5–10 Minuten; das passt in die 2.000 Frei
   für den Rest des Laufs übersprungen. Die anderen Börsen laufen normal weiter; alle Fehler stehen am Ende im Log.
 - Zwischen Requests liegen 3–6 s zufällige Pause (`pause_seconds`).
 - **Google Jobs** liefert über jobspy derzeit oft keine Ergebnisse. Nach zwei leeren Antworten wird Google für den Lauf ausgelassen.
+- **Remote-Suche:** Die öffentliche LinkedIn-Suche hat keinen Remote-Filter (jobspy ignoriert `is_remote` für LinkedIn).
+  Deshalb wird landesweit mit „remote“ im Suchbegriff gesucht; Stellen außerhalb von Wien kommen nur zum LLM, wenn die
+  Anzeige vollständig remote erwähnt („100 % remote“, „ortsunabhängig“, „deutschlandweit“ …). Das ist eine Heuristik –
+  einzelne Remote-Stellen können durchrutschen oder fehlen.
 - LinkedIn begrenzt anonyme Abfragen. Werden es zu viele, `results_wanted` oder die Anzahl der Suchbegriffe reduzieren.
 - Die Scores sind eine Vorauswahl. Vor einer Bewerbung die Stelle selbst lesen.

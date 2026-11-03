@@ -128,3 +128,30 @@ def dedup_in_run(jobs: list[Job]) -> list[Job]:
         for k in keys:
             index_by_key[k] = idx
     return result
+
+
+# Formulierungen für "vollständig remote" – "1 Tag Homeoffice" reicht bewusst nicht
+_FULL_REMOTE_RE = re.compile(
+    r"100\s?%\s?(?:remote|home\s?office|homeoffice)"
+    r"|\b(?:fully|full|komplett|vollständig|vollstaendig|ausschließlich|ausschliesslich|rein)\s+remote\b"
+    r"|\bremote[- ]first\b|\bortsunabhängig|\bortsunabhaengig"
+    r"|\b(?:deutschlandweit|österreichweit|oesterreichweit|bundesweit)\b"
+    r"|\bremote\s+(?:aus|in|von)\s+(?:ganz\s+)?(?:deutschland|österreich|oesterreich|der eu|europa)\b"
+    r"|\b(?:work|arbeite[nt]?)\s+(?:from|von)\s+(?:anywhere|überall|ueberall)\b",
+    re.IGNORECASE,
+)
+
+
+def is_fully_remote(job: Job) -> bool:
+    text = f"{job.title} {job.location} {job.description}"
+    return bool(_FULL_REMOTE_RE.search(text))
+
+
+def remote_ok(job: Job, home_keywords: list[str]) -> bool:
+    """Stellen aus der Remote-Suche nur behalten, wenn sie im Heimatort liegen oder vollständig remote sind."""
+    if not job.from_remote_search:
+        return True
+    loc = (job.location or "").lower()
+    if any(k.lower() in loc for k in home_keywords):
+        return True
+    return is_fully_remote(job)

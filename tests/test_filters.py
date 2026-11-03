@@ -84,3 +84,26 @@ def test_clean_title_collapses_repeated_title():
     assert clean_title("Data Analyst Data Analyst") == "Data Analyst"
     assert clean_title("Praktikum im Bereich Controlling") == "Praktikum im Bereich Controlling"
     assert clean_title("  Werkstudent   BI ") == "Werkstudent BI"
+
+
+class TestRemote:
+    def rjob(self, location, desc, remote_search=True):
+        j = job("Werkstudent KI", desc=desc)
+        j.location, j.from_remote_search = location, remote_search
+        return j
+
+    def test_fully_remote_phrases(self):
+        from src.filters import is_fully_remote
+        for d in ["Die Stelle ist 100% remote.", "Fully remote team", "Du arbeitest ortsunabhängig",
+                  "deutschlandweit remote möglich", "Remote aus ganz Österreich", "Wir sind remote-first"]:
+            assert is_fully_remote(self.rjob("Berlin", d)), d
+        for d in ["1 Tag Homeoffice pro Woche", "hybrides Arbeiten in Bremen", ""]:
+            assert not is_fully_remote(self.rjob("Bremen", d)), d
+
+    def test_remote_ok(self):
+        from src.filters import remote_ok
+        home = ["Vienna", "Wien"]
+        assert remote_ok(self.rjob("Vienna, Austria", "vor Ort"), home)          # Heimatort immer ok
+        assert remote_ok(self.rjob("Berlin, Germany", "100 % remote"), home)
+        assert not remote_ok(self.rjob("Bremen, Germany", "2 Tage Homeoffice"), home)
+        assert remote_ok(self.rjob("Graz", "vor Ort", remote_search=False), home)  # normale Suche unberührt

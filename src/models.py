@@ -18,6 +18,7 @@ class Job:
     job_type: str = ""
     is_remote: bool | None = None
     search_term: str = ""
+    from_remote_search: bool = False
     # wird beim Scoring gesetzt
     score: "ScoreResult | None" = field(default=None, repr=False)
 

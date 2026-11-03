@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 from src.config import load_config, load_cv, load_secrets
 from src.db import JobDB
-from src.filters import build_exclude_regex, dedup_in_run, excluded_word
+from src.filters import build_exclude_regex, dedup_in_run, excluded_word, remote_ok
 from src.models import Job
 from src.scrape import scrape_all
 
@@ -105,6 +105,12 @@ def main(argv: list[str] | None = None) -> int:
 
     # --- 2. Vorfilter: Duplikate im Lauf, schon gesehen, Ausschlusswörter ---
     unique = dedup_in_run(scraped)
+    if cfg.remote_search:
+        before = len(unique)
+        unique = [j for j in unique if remote_ok(j, cfg.remote_search.home_keywords)]
+        if before - len(unique):
+            log.info("Remote-Suche: %d Stellen verworfen (nicht in Wien und nicht vollständig remote)",
+                     before - len(unique))
     new_jobs = [j for j in unique if not db.is_seen(j)]
     exclude_re = build_exclude_regex(cfg.exclude_words)
     candidates, excluded = [], []

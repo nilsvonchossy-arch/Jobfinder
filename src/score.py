@@ -25,8 +25,9 @@ SCORE_SCHEMA = {
     "additionalProperties": False,
 }
 
-SYSTEM_TEMPLATE = """Du bist ein erfahrener Karriereberater und bewertest Stellenanzeigen für einen Studenten in Wien.
-Du bewertest, wie gut eine Stelle zum Lebenslauf UND zu den Präferenzen passt.
+SYSTEM_TEMPLATE = """Du bist ein erfahrener Karriereberater und bewertest Stellenanzeigen für einen Studenten.
+Du bewertest, wie gut eine Stelle zum Lebenslauf UND zu den Präferenzen passt. Die Präferenzen enthalten auch
+die Bewertungsregeln; halte dich genau daran.
 
 <lebenslauf>
 {cv}
@@ -36,26 +37,19 @@ Du bewertest, wie gut eine Stelle zum Lebenslauf UND zu den Präferenzen passt.
 {preferences}
 </praeferenzen>
 
-Bewertungsskala (score, ganze Zahl 0–10):
-- 9–10: passt hervorragend – Studentenjob/Praktikum, Stundenumfang und Ort passen, die meisten geforderten Skills sind vorhanden.
-- 7–8: passt gut – realistische Chance, kleinere Lücken oder ein Punkt der Präferenzen ist unklar.
-- 4–6: teilweise passend – deutliche Skill-Lücken oder Präferenzen nur teilweise erfüllt.
-- 0–3: passt nicht – z. B. Vollzeit mit mehrjähriger Berufserfahrung, ganz anderes Fachgebiet, falscher Ort ohne Remote-Option.
+Allgemeine Bewertungsskala (score, ganze Zahl 0–10), sofern die Präferenzen nichts anderes sagen:
+- 9–10: passt hervorragend zu Interessen, Präferenzen und Profil – sofort bewerben.
+- 7–8: passt gut – realistische Chance, kleinere Lücken oder ein Punkt ist unklar.
+- 4–6: teilweise passend – deutliche Lücken, Präferenzen nur teilweise erfüllt oder inhaltlich nur Plan B.
+- 0–3: passt nicht.
 
-Obergrenzen – sie haben Vorrang vor der Skala. Gelten mehrere, zählt die niedrigste:
-1. Verlangt die Stelle ein abgeschlossenes Studium oder mehrjährige Berufserfahrung: höchstens 3.
-2. Liegt der Stundenumfang klar über 20 h/Woche (z. B. 25–40 h, Vollzeit) und nennt die Anzeige keine Möglichkeit
-   für 20 h oder weniger: höchstens 5. Ausnahme: Ferial-/Sommerpraktikum in den Semesterferien (ca. Juli–September)
-   – dann höchstens 7.
-3. Fehlt im Lebenslauf eine Kernanforderung der Stelle – also etwas, ohne das man die Hauptaufgabe nicht erledigen
-   kann (z. B. Programmieren bei Softwareentwicklung, Jus-Studium bei Legal, Fachausbildung, Fahrerlaubnis wenn
-   zwingend): höchstens 6. Nice-to-haves und Dinge, die man im Job lernt, sind keine Kernanforderung.
+Obergrenzen aus den Präferenzen haben Vorrang vor der Skala. Gelten mehrere, zählt die niedrigste.
 Fehlt der Stundenumfang in der Anzeige, bewerte nach Titel und Kontext ohne Abzug und erwähne die Unsicherheit.
 
 Antworte ausschließlich mit JSON in diesem Format:
 {{"score": <0-10>, "begruendung": "<höchstens 2 kurze Sätze, max. 250 Zeichen>", "passende_skills": ["..."], "fehlende_skills": ["..."]}}
 Die Begründung richtet sich direkt an den Studenten (Du-Form) und nennt den wichtigsten Grund für den Score,
-bei Abzug den Grund dafür (z. B. Stunden, fehlende Kernanforderung). Skills jeweils kurz (1–3 Wörter), maximal 5 pro Liste."""
+bei Abzug den Grund dafür. Skills jeweils kurz (1–3 Wörter), maximal 5 pro Liste."""
 
 USER_TEMPLATE = """Bewerte diese Stelle:
 

@@ -6,6 +6,7 @@ import math
 import os
 import random
 import time
+from dataclasses import dataclass
 
 from .config import Config
 from .filters import clean_title
@@ -43,23 +44,60 @@ def _to_bool(value) -> bool | None:
     return bool(value)
 
 
-def _scrape_one(site: str, term: str, cfg: Config) -> list[Job]:
+@dataclass(frozen=True)
+class Search:
+    site: str
+    term: str
+    location: str
+    results_wanted: int
+    distance: int | None = None
+    remote: bool = False
+
+    @property
+    def label(self) -> str:
+        return f"'{self.term}'" + (f" remote {self.location}" if self.remote else "")
+
+
+def build_searches(cfg: Config) -> list[Search]:
+    """Alle Suchen eines Laufs: Ort × Begriffe × Börsen, danach optional die Remote-Suche (nur LinkedIn).
+
+    LinkedIn hat in der öffentlichen Suche keinen Remote-Filter. Die Remote-Suche läuft deshalb landesweit mit
+    "remote" im Suchbegriff; echte Remote-Stellen filtert danach filters.remote_ok() heraus.
+    """
+    searches = [
+        Search(site, term, cfg.location, cfg.results_wanted, distance=cfg.distance_miles)
+        for term in cfg.search_terms
+        for site in cfg.sites
+    ]
+    rs = cfg.remote_search
+    if rs and "linkedin" in cfg.sites:
+        searches += [
+            Search("linkedin", term, loc, rs.results_wanted, remote=True)
+            for loc in rs.locations
+            for term in rs.terms
+        ]
+    return searches
+
+
+def _scrape_one(search: Search, cfg: Config) -> list[Job]:
     from jobspy import scrape_jobs  # Import hier, damit Tests ohne Netzwerk-Abhängigkeiten laufen
 
+    site, term = search.site, search.term
     kwargs = dict(
         site_name=[site],
         search_term=term,
-        location=cfg.location,
-        distance=cfg.distance_miles,
-        results_wanted=cfg.results_wanted,
+        location=search.location,
+        results_wanted=search.results_wanted,
         hours_old=cfg.hours_old,
         country_indeed=cfg.country_indeed,
         fetch_description=True,  # LinkedIn: volle Beschreibung, nötig fürs Scoring
         verbose=0,
     )
+    if search.distance is not None:
+        kwargs["distance"] = search.distance
     if site == "google":
         # Google Jobs braucht einen natürlichsprachigen Suchstring
-        city = cfg.location.split(",")[0].strip()
+        city = search.location.split(",")[0].strip()
         kwargs["google_search_term"] = f"{term} jobs near {city} since yesterday"
     ca_cert = os.environ.get("REQUESTS_CA_BUNDLE") or os.environ.get("SSL_CERT_FILE")
     if ca_cert:
@@ -83,6 +121,7 @@ def _scrape_one(site: str, term: str, cfg: Config) -> list[Job]:
                 job_type=_clean(row.get("job_type")),
                 is_remote=_to_bool(row.get("is_remote")),
                 search_term=term,
+                from_remote_search=search.remote,
             )
         )
     return jobs
@@ -106,52 +145,52 @@ def scrape_all(cfg: Config) -> tuple[list[Job], dict[str, int], list[str]]:
     jobspy_logger = logging.getLogger("jobspy")
     jobspy_logger.addHandler(capture)
     try:
-        for term in cfg.search_terms:
-            for site in cfg.sites:
-                if site in skipped:
-                    continue
-                if not first:
-                    time.sleep(random.uniform(*cfg.pause_seconds))
-                first = False
+        for search in build_searches(cfg):
+            site = search.site
+            if site in skipped:
+                continue
+            if not first:
+                time.sleep(random.uniform(*cfg.pause_seconds))
+            first = False
 
-                jobs, problem = _scrape_with_retry(site, term, cfg, capture)
-                counts[site] += len(jobs)
-                all_jobs.extend(jobs)
-                log.info("%-8s %-25s -> %3d Stellen", site, f"'{term}'", len(jobs))
-                if problem:
-                    errors.append(f"{site} / '{term}': {problem}")
-                    if "blocked" in problem or "403" in problem:
-                        log.warning("%s blockt weiterhin – überspringe die Börse für den Rest des Laufs", site)
-                        skipped.add(site)
+            jobs, problem = _scrape_with_retry(search, cfg, capture)
+            counts[site] += len(jobs)
+            all_jobs.extend(jobs)
+            log.info("%-8s %-40s -> %3d Stellen", site, search.label, len(jobs))
+            if problem:
+                errors.append(f"{site} / {search.label}: {problem}")
+                if "blocked" in problem or "403" in problem:
+                    log.warning("%s blockt weiterhin – überspringe die Börse für den Rest des Laufs", site)
+                    skipped.add(site)
 
-                if site == "google":
-                    google_empty = google_empty + 1 if not jobs else 0
-                    if google_empty >= GOOGLE_MAX_EMPTY:
-                        log.info("Google Jobs liefert nichts – lasse es für den Rest des Laufs aus")
-                        skipped.add("google")
+            if site == "google":
+                google_empty = google_empty + 1 if not jobs else 0
+                if google_empty >= GOOGLE_MAX_EMPTY:
+                    log.info("Google Jobs liefert nichts – lasse es für den Rest des Laufs aus")
+                    skipped.add("google")
     finally:
         jobspy_logger.removeHandler(capture)
     return all_jobs, counts, errors
 
 
-def _scrape_with_retry(site: str, term: str, cfg: Config, capture: _JobspyErrorCapture) -> tuple[list[Job], str | None]:
+def _scrape_with_retry(search: Search, cfg: Config, capture: _JobspyErrorCapture) -> tuple[list[Job], str | None]:
     """Ein Aufruf + bei 429/Block genau ein Wiederholungsversuch. Gibt (jobs, problem) zurück."""
     for attempt in (1, 2):
         capture.messages.clear()
         try:
-            jobs = _scrape_one(site, term, cfg)
+            jobs = _scrape_one(search, cfg)
         except Exception as exc:  # noqa: BLE001 – eine Börse darf den Lauf nicht abbrechen
             return [], f"{type(exc).__name__}: {str(exc)[:200]}"
         problem = "; ".join(dict.fromkeys(capture.messages)) or None
         rate_limited = problem is not None and ("429" in problem or "blocked" in problem)
         if rate_limited and not jobs and attempt == 1:
             pause = random.uniform(*RETRY_PAUSE_SECONDS)
-            log.warning("%s: %s – neuer Versuch in %.0f s", site, problem, pause)
+            log.warning("%s: %s – neuer Versuch in %.0f s", search.site, problem, pause)
             time.sleep(pause)
             continue
         if problem and jobs:
             # Teilergebnis (z. B. 429 beim Laden einzelner Beschreibungen) – nur loggen
-            log.debug("%s / '%s': %s (aber %d Stellen erhalten)", site, term, problem, len(jobs))
+            log.debug("%s / %s: %s (aber %d Stellen erhalten)", search.site, search.label, problem, len(jobs))
             return jobs, None
         return jobs, problem
     return [], problem

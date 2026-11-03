@@ -1,12 +1,18 @@
 # --- Suche ---------------------------------------------------------------
+# Suche in Wien (+ Umkreis) auf allen Börsen. Allgemeine Studentenbegriffe fangen KI-Stellen ein, deren Titel
+# kein "KI" enthält; die KI-Begriffe finden gezielt KI-Stellen. Das LLM sortiert danach nach Passung.
 search_terms:
   - Werkstudent
   - Praktikum
   - Internship
   - Studentenjob
-  - Wirtschaftsinformatik
+  - KI
+  - Künstliche Intelligenz
+  - AI
+  - Generative AI
+  - Automatisierung
+  - Digitalisierung
   - Data Analyst
-  - Business Analyst
 
 # linkedin, indeed, google (Google Jobs liefert über jobspy oft nichts – stört aber nicht)
 sites: [linkedin, indeed, google]
@@ -17,6 +23,19 @@ distance_miles: 20          # Umkreis um den Ort (jobspy rechnet in Meilen, 20 m
 hours_old: 24               # nur Stellen der letzten 24h
 results_wanted: 20          # pro Suchbegriff und Börse
 pause_seconds: [3, 6]       # zufällige Pause zwischen Requests (min, max)
+
+# Zusätzlich: Remote-Stellen in Österreich und Deutschland (nur LinkedIn).
+# LinkedIn hat keinen Remote-Filter – deshalb "remote" im Suchbegriff. Stellen außerhalb von Wien kommen nur
+# durch, wenn die Anzeige vollständig remote erwähnt ("100 % remote", "ortsunabhängig", "deutschlandweit" ...).
+remote_search:
+  locations: [Austria, Germany]
+  terms:
+    - KI Werkstudent remote
+    - AI Werkstudent remote
+    - KI Praktikum remote
+    - AI Intern remote
+  results_wanted: 15
+  home_keywords: [Vienna, Wien]
 
 # --- Vorfilter (vor dem LLM, spart Kosten) --------------------------------
 # Treffer im Titel (ganzes Wort, Groß-/Kleinschreibung egal) -> Stelle wird verworfen
@@ -32,16 +51,44 @@ exclude_words:
   - Experienced
   - Lehre
   - Lehrling
+  - PhD
+  - Doktorand
+  - Postdoc
 
 # --- Scoring --------------------------------------------------------------
 model: claude-haiku-5-5
 min_score: 7
-max_jobs_to_score: 150      # Kostendeckel pro Lauf
+max_jobs_to_score: 200      # Kostendeckel pro Lauf
 max_description_chars: 6000
+# Präferenzen + Bewertungsregeln (gehen 1:1 an das LLM – hier anpassen, wenn sich deine Suche ändert)
 preferences: |
-  - Teilzeit, maximal 20 Stunden pro Woche (neben dem Studium)
-  - Arbeitsort Wien oder remote / hybrid
-  - Werkstudenten-, Praktikums- oder Studentenjob (keine Vollzeit-Festanstellung mit Berufserfahrung)
+  Gesucht: Werkstudentenjob oder Praktikum mit Fokus auf KI-Integration.
+
+  Inhalt (wichtigstes Kriterium):
+  - Am liebsten: KI-Anwendungen in Unternehmen einführen und bauen – z. B. KI-Use-Cases umsetzen, Prozesse mit KI
+    automatisieren, Chatbots/Assistenten aufsetzen, Prompting, KI-Tools wie ChatGPT, Copilot, Claude, Power Automate,
+    n8n, Make oder Zapier einsetzen. No-Code/Low-Code bevorzugt; einfache Code-Aufgaben (Skripte anpassen,
+    Python-Grundlagen) sind okay.
+  - Plan B: Data/BI- oder Digitalisierungsstellen ohne KI-Bezug (z. B. Power BI, Reporting, Datenanalyse,
+    Prozessdigitalisierung).
+  - Nicht gesucht: reine Programmier-/Entwicklerstellen (Softwareentwicklung, ML-/Data-Engineering mit hohen
+    Programmieranforderungen) und Stellen ohne Bezug zu KI, Daten oder Digitalisierung (z. B. Sales, HR, Legal,
+    Marketing, Gastronomie).
+
+  Rahmen:
+  - Werkstudenten-/Teilzeitjob: bis 25 Stunden pro Woche.
+  - Praktikum: auch Vollzeit möglich.
+  - Ort: Wien (vor Ort oder hybrid) oder komplett remote bei Firmen in Österreich oder Deutschland.
+
+  Bewertungsregeln (Obergrenzen, die niedrigste zählt):
+  - 8–10 nur, wenn KI ein wesentlicher Teil der Tätigkeit ist und Rahmen und Profil passen.
+  - Plan-B-Stelle (Data/BI/Digitalisierung ohne KI-Bezug): höchstens 7.
+  - Kein Bezug zu KI, Daten oder Digitalisierung: höchstens 4.
+  - Reine Entwicklerstelle oder Programmieren als Kernanforderung (z. B. "sehr gute Python-/Java-Kenntnisse",
+    Software Engineering): höchstens 5.
+  - Werkstudenten-/Teilzeitjob mit klar mehr als 25 h/Woche ohne Möglichkeit für weniger: höchstens 5.
+  - Verlangt abgeschlossenes Studium oder mehrjährige Berufserfahrung (Festanstellung, kein Studentenjob): höchstens 3.
+  - Ort weder Wien/Umgebung noch remote möglich: höchstens 3.
 
 # --- Sonstiges ------------------------------------------------------------
 cv_path: cv.md
