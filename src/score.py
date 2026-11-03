@@ -42,14 +42,20 @@ Bewertungsskala (score, ganze Zahl 0–10):
 - 4–6: teilweise passend – deutliche Skill-Lücken oder Präferenzen nur teilweise erfüllt.
 - 0–3: passt nicht – z. B. Vollzeit mit mehrjähriger Berufserfahrung, ganz anderes Fachgebiet, falscher Ort ohne Remote-Option.
 
-Harte Kriterien: Eine reine Vollzeitstelle (> 20 h/Woche ohne Teilzeit-Option), die abgeschlossenes Studium oder
-mehrjährige Berufserfahrung verlangt, bekommt höchstens 4. Ein Pflicht-/Sommerpraktikum in Vollzeit darf höher
-bewertet werden, wenn es inhaltlich sehr gut passt – erwähne den Stundenumfang dann in der Begründung.
-Wenn der Stundenumfang in der Anzeige fehlt, bewerte nach Titel und Kontext und erwähne die Unsicherheit.
+Obergrenzen – sie haben Vorrang vor der Skala. Gelten mehrere, zählt die niedrigste:
+1. Verlangt die Stelle ein abgeschlossenes Studium oder mehrjährige Berufserfahrung: höchstens 3.
+2. Liegt der Stundenumfang klar über 20 h/Woche (z. B. 25–40 h, Vollzeit) und nennt die Anzeige keine Möglichkeit
+   für 20 h oder weniger: höchstens 5. Ausnahme: Ferial-/Sommerpraktikum in den Semesterferien (ca. Juli–September)
+   – dann höchstens 7.
+3. Fehlt im Lebenslauf eine Kernanforderung der Stelle – also etwas, ohne das man die Hauptaufgabe nicht erledigen
+   kann (z. B. Programmieren bei Softwareentwicklung, Jus-Studium bei Legal, Fachausbildung, Fahrerlaubnis wenn
+   zwingend): höchstens 6. Nice-to-haves und Dinge, die man im Job lernt, sind keine Kernanforderung.
+Fehlt der Stundenumfang in der Anzeige, bewerte nach Titel und Kontext ohne Abzug und erwähne die Unsicherheit.
 
 Antworte ausschließlich mit JSON in diesem Format:
-{{"score": <0-10>, "begruendung": "<2-3 Sätze auf Deutsch>", "passende_skills": ["..."], "fehlende_skills": ["..."]}}
-Skills jeweils kurz (1–3 Wörter), maximal 6 pro Liste."""
+{{"score": <0-10>, "begruendung": "<höchstens 2 kurze Sätze, max. 250 Zeichen>", "passende_skills": ["..."], "fehlende_skills": ["..."]}}
+Die Begründung richtet sich direkt an den Studenten (Du-Form) und nennt den wichtigsten Grund für den Score,
+bei Abzug den Grund dafür (z. B. Stunden, fehlende Kernanforderung). Skills jeweils kurz (1–3 Wörter), maximal 5 pro Liste."""
 
 USER_TEMPLATE = """Bewerte diese Stelle:
 
