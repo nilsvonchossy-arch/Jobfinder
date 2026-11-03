@@ -1,25 +1,39 @@
-# Lebenslauf – <Vorname Nachname>
-
-> Vorlage: Bitte ausfüllen. Alles hier wird dem LLM als Kontext für die Bewertung gegeben.
-> Stichpunkte reichen. Keine Adresse/Telefonnummer nötig.
+# Lebenslauf – Nils von Chossy
 
 ## Studium
-- <Studiengang, z. B. BSc Wirtschaftsinformatik>, <Uni>, <Semester / voraussichtlicher Abschluss>
-- Schwerpunkte: <z. B. Datenbanken, Prozessmanagement, BI>
+- Seit 10.2025: Bachelorstudium WISO (Wirtschafts- und Sozialwissenschaften), WU Wien – derzeit 3. Semester
+- Schwerpunkt: Wirtschaftsinformatik
+- Kurse u. a.: Operations Management, Funktionsübergreifende BWL, Statistik
+
+## Weiterbildung
+- 10.2026: Microsoft Learn – Data Engineering mit Power BI
+- 09.2026: Microsoft Learn – KI-Grundlagen (7 Module mit bestandener Modulbewertung: KI-Konzepte, generative KI,
+  Computer Vision, Verarbeitung natürlicher Sprache, KI-Sprachkonzepte, Retrieval-Augmented Generation,
+  KI-basierte Informationsextraktion)
+- 12.2025: KPMG Services GmbH, Linz – Seminare Excel Basic und Excel Advanced
 
 ## Berufserfahrung
-- <Zeitraum> – <Position>, <Firma> (<Stunden/Woche>)
-  - <Aufgabe / Ergebnis>
+- 06.2026 – 08.2026: Instaff – Aushilfstätigkeit, u. a. als Barista
+- 12.2022 – 12.2023: Timesmarter Catering München – Aushilfe im Catering-Service
+  - Kioskverkauf bei Veranstaltungen in der Allianz Arena und im Olympiastadion München
+  - Kundenkontakt und Kassentätigkeit im Eventbetrieb unter hohem Zeitdruck
+- Ehrenamtlich: Fußballtrainer der E-Jugend beim FC Trudering
+
+## Schulbildung
+- 06.2025: Abitur, Humboldt-Gymnasium Vaterstetten
+- 01.2022 – 06.2022: Auslandsaufenthalt, Claremont Secondary School, Victoria, Kanada
 
 ## Skills
-- Programmierung: <z. B. Python, SQL, Java>
-- Tools: <z. B. Excel (Pivot, Power Query), Power BI, Tableau, SAP, Jira>
-- Methoden: <z. B. Scrum, BPMN, Datenanalyse>
+- Tools: Microsoft Excel (fortgeschritten), Power BI, PowerPoint, Word
+- Kenntnisse: Grundlagen KI / generative KI, Datenaufbereitung mit Power BI, Statistik
+- Noch keine Programmiererfahrung angegeben (z. B. Python/SQL)
 
 ## Sprachen
-- Deutsch: <Niveau>
-- Englisch: <Niveau>
+- Deutsch: Muttersprache
+- Englisch: C1 (Cambridge Certificate)
+- Französisch: B2
 
-## Interessen / Was ich suche
-- <z. B. Data Analytics, Consulting, Produktmanagement>
-- Verfügbar ab: <Datum>, <X> Stunden/Woche
+## Was ich suche
+- Werkstudenten-, Praktikums- oder Studentenjob in Wien, Teilzeit neben dem Studium (max. 20 Stunden/Woche)
+- Interesse an: Data Analytics / Business Intelligence, Digitalisierung, KI, Consulting
+- Erste Berufserfahrung im Bürobereich gesucht – Einsteigerstellen ohne Berufserfahrung bevorzugt

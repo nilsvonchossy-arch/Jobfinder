@@ -5,12 +5,14 @@ Täglicher Job-Agent für Werkstudenten- und Praktikumsstellen in Wien.
 1. holt neue Stellen der letzten 24 h von **LinkedIn, Indeed und Google Jobs** (über [python-jobspy](https://github.com/speedyapply/JobSpy)),
 2. filtert grob vor (Ausschlusswörter, Duplikate, schon gesehene Stellen), damit keine LLM-Kosten für offensichtlich unpassende Stellen entstehen,
 3. bewertet jede Stelle mit **Claude** gegen deinen Lebenslauf (Score 0–10 + Begründung + passende/fehlende Skills),
-4. schickt die Treffer (Score ≥ 7) als **HTML-Mail**; ohne Treffer kommt keine Mail.
+4. schickt die Treffer (Score ≥ 7) als **HTML-Mail**; ohne Treffer kommt keine Mail,
+5. zeigt alle bewerteten Stellen in einem **lokalen Dashboard** mit Filtern, Status (gemerkt, beworben, …) und Notizen.
 
 Bewirbt sich **nicht** automatisch.
 
 ```
 main.py              CLI und Ablauf
+dashboard.py         lokales Dashboard (Streamlit)
 config.yaml          Suchbegriffe, Ort, Filter, Modell, Mindestscore
 cv.md                dein Lebenslauf (Vorlage ausfüllen!)
 src/scrape.py        Scraping je Börse × Suchbegriff, Fehler isoliert, Pausen, 1 Retry bei HTTP 429
@@ -18,6 +20,7 @@ src/filters.py       Ausschlusswörter, Normalisierung, Dedup-Schlüssel
 src/db.py            SQLite: gesehene Jobs + Läufe
 src/score.py         Claude-Scoring (strukturierte JSON-Ausgabe, Validierung, 1 Retry, Prompt-Caching)
 src/notify.py        HTML-/Text-Mail, Gmail-SMTP, Konsolenausgabe
+src/dashboard_data.py  Daten fürs Dashboard: Jobs laden, Status speichern, DB von GitHub holen
 tests/               Unit-Tests (Filter, Dedup, JSON-Parsing, Pipeline)
 .github/workflows/   täglicher Lauf + Tests
 ```
@@ -68,6 +71,38 @@ python -m pytest -q
 | `--preview PFAD` | HTML-Mail zusätzlich als Datei speichern |
 | `--force` | Uhrzeit-Prüfung (ab 7:00 Wien) und „heute schon gelaufen“ ignorieren |
 | `-v` | ausführliches Log (u. a. welche Stelle wegen welches Wortes ausgeschlossen wurde) |
+
+## Dashboard (lokal am Laptop)
+
+Das Dashboard zeigt alle bewerteten Stellen mit Score, Begründung und Skills. Pro Stelle kannst du einen Status
+(Neu, Gemerkt, Beworben, Gespräch, Absage, Uninteressant) und eine Notiz setzen und danach filtern.
+
+**Einmalig einrichten** (Git und Python 3.11+ müssen installiert sein):
+
+```bash
+git clone https://github.com/nilsvonchossy-arch/Jobfinder.git
+cd Jobfinder
+python -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -r requirements-dashboard.txt
+```
+
+**Starten** (jedes Mal):
+
+```bash
+cd Jobfinder
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
+streamlit run dashboard.py
+```
+
+Der Browser öffnet sich unter <http://localhost:8501>. Mit **„Neue Jobs von GitHub laden“** links holst du den aktuellen
+Stand des täglichen Laufs (Branch `state`). Dafür muss `git` auf deinem Laptop Zugriff auf das private Repo haben,
+z. B. über die GitHub-Anmeldung beim ersten `git clone`.
+
+- **Status und Notizen** liegen nur auf deinem Laptop in `data/meine_status.db`. Sie werden nie hochgeladen und vom
+  täglichen Lauf nicht verändert. Wenn du den Ordner löschst, sind sie weg; zum Sichern die Datei kopieren.
+- Das Laden ersetzt `data/jobs.db` durch den GitHub-Stand. Die vorherige Version bleibt als `data/jobs.db.bak` liegen.
+- Stellen, die vor diesem Update bewertet wurden, haben noch keine Begründung gespeichert; neue Läufe speichern sie.
 
 ## Gmail-App-Passwort
 

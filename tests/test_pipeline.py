@@ -60,6 +60,11 @@ def test_real_run_sends_mail_and_dedups(env):
     assert subject.startswith("1 neuer Job für dich – ")
     assert hits[0].title.startswith("Werkstudent Data Analytics")
 
+    # Begründung + Skills landen in der DB (fürs Dashboard)
+    from src.dashboard_data import load_jobs
+    stored = load_jobs(env["tmp"] / "jobs.db")
+    assert len(stored) == 2 and all(j.begruendung == "Test" for j in stored)
+
     # Zweiter Lauf: alles schon gesehen -> kein LLM-Aufruf, keine Mail
     assert app.main(["--config", env["cfg"], "--force"]) == 0
     assert len(env["client"].requests) == 2

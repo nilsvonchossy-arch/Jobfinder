@@ -1,6 +1,7 @@
 """SQLite-Speicher für bereits gesehene Jobs und Läufe."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -36,6 +37,17 @@ CREATE TABLE IF NOT EXISTS runs (
 );
 """
 
+# Spalten, die später dazugekommen sind (für das Dashboard). Alte DBs werden beim Öffnen ergänzt.
+EXTRA_COLUMNS = {
+    "begruendung": "TEXT",
+    "passende_skills": "TEXT",   # JSON-Liste
+    "fehlende_skills": "TEXT",   # JSON-Liste
+    "date_posted": "TEXT",
+    "job_type": "TEXT",
+    "is_remote": "INTEGER",
+    "search_term": "TEXT",
+}
+
 
 class JobDB:
     def __init__(self, path: str | Path):
@@ -44,6 +56,14 @@ class JobDB:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(path)
         self.conn.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        existing = {row[1] for row in self.conn.execute("PRAGMA table_info(seen_jobs)")}
+        for name, sql_type in EXTRA_COLUMNS.items():
+            if name not in existing:
+                self.conn.execute(f"ALTER TABLE seen_jobs ADD COLUMN {name} {sql_type}")
+        self.conn.commit()
 
     def close(self) -> None:
         self.conn.close()
@@ -65,13 +85,22 @@ class JobDB:
 
     def mark_seen(self, job: Job, status: str, score: int | None = None, notified: bool = False) -> None:
         url_key, tc_key = job_keys(job)
+        s = job.score
+        if score is None and s is not None:
+            score = s.score
         self.conn.execute(
             """INSERT INTO seen_jobs
-               (url_key, tc_key, title, company, location, url, site, status, score, notified, first_seen)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               (url_key, tc_key, title, company, location, url, site, status, score, notified, first_seen,
+                begruendung, passende_skills, fehlende_skills, date_posted, job_type, is_remote, search_term)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 url_key, tc_key, job.title, job.company, job.location, job.url, job.site,
                 status, score, int(notified), datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                s.begruendung if s else None,
+                json.dumps(s.passende_skills, ensure_ascii=False) if s else None,
+                json.dumps(s.fehlende_skills, ensure_ascii=False) if s else None,
+                job.date_posted or None, job.job_type or None,
+                None if job.is_remote is None else int(job.is_remote), job.search_term or None,
             ),
         )
         self.conn.commit()
