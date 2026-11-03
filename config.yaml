@@ -1,18 +1,22 @@
 # --- Suche ---------------------------------------------------------------
-# Suche in Wien (+ Umkreis) auf allen Börsen. Allgemeine Studentenbegriffe fangen KI-Stellen ein, deren Titel
-# kein "KI" enthält; die KI-Begriffe finden gezielt KI-Stellen. Das LLM sortiert danach nach Passung.
+# Suche in Wien (+ Umkreis) auf allen Börsen.
+# - Allgemeine Studentenbegriffe fangen KI-Stellen ein, deren Titel kein "KI" enthält.
+# - KI-/Digitalisierungsbegriffe immer mit "Werkstudent"/"Praktikum"/"Intern" kombiniert – allein ("KI", "AI",
+#   "Automatisierung") liefern sie fast nur Vollzeitstellen für Fachkräfte (Test vom 03.11.: >50 % Rauschen).
+# Das LLM sortiert danach nach Passung.
 search_terms:
   - Werkstudent
   - Praktikum
   - Internship
   - Studentenjob
-  - KI
-  - Künstliche Intelligenz
-  - AI
-  - Generative AI
-  - Automatisierung
-  - Digitalisierung
-  - Data Analyst
+  - KI Werkstudent
+  - KI Praktikum
+  - AI Intern
+  - AI Werkstudent
+  - Automatisierung Werkstudent
+  - Digitalisierung Werkstudent
+  - Digitalisierung Praktikum
+  - Data Analyst Werkstudent
   - Werkstudent Homeoffice
 
 # linkedin, indeed, google (Google Jobs liefert über jobspy oft nichts – stört aber nicht)
