@@ -131,3 +131,14 @@ def test_auth_error_not_retried_and_explained(fake_smtp):
 def test_test_mail(fake_smtp):
     notify.send_test_mail(NOW, GOOD)
     assert fake_smtp.sent and fake_smtp.sent[0][1].startswith("Jobfinder: Testmail")
+
+
+def test_diagnose_reports_reply_per_port(fake_smtp, monkeypatch):
+    class Diag(FakeSMTP):
+        esmtp_features = {"auth": " LOGIN PLAIN XOAUTH2"}
+    Diag.behavior = {465: "auth", 587: "disconnect"}
+    monkeypatch.setattr(notify.smtplib, "SMTP_SSL", Diag)
+    monkeypatch.setattr(notify.smtplib, "SMTP", Diag)
+    lines = notify.diagnose_gmail()
+    assert "Port 465" in lines[0] and "535" in lines[0] and "LOGIN PLAIN" in lines[0]
+    assert "Port 587" in lines[1] and "blockiert" in lines[1]

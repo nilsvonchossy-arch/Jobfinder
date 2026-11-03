@@ -251,6 +251,40 @@ def _explain(message: str, secrets: Secrets) -> str:
         "App-Passwort zum Konto in SMTP_USER gehört und noch existiert (myaccount.google.com/apppasswords)."
 
 
+def diagnose_gmail() -> list[str]:
+    """Prüft, wie Gmail auf eine Anmeldung mit einem absichtlich falschen Fantasie-Konto reagiert.
+
+    Antwortet Gmail mit 535 (abgelehnt), ist der Server von hier erreichbar und das Problem liegt beim
+    eigenen Konto. Bricht Gmail auch hier ab, blockiert es vermutlich die IP-Adresse dieses Rechners.
+    Es werden keine echten Zugangsdaten verwendet oder ausgegeben.
+    """
+    lines = []
+    context = ssl.create_default_context()
+    for port in (SMTP_PORT, SMTP_PORT_STARTTLS):
+        try:
+            if port == SMTP_PORT:
+                smtp = smtplib.SMTP_SSL(SMTP_HOST, port, context=context, timeout=20)
+            else:
+                smtp = smtplib.SMTP(SMTP_HOST, port, timeout=20)
+            with smtp:
+                smtp.ehlo()
+                if port == SMTP_PORT_STARTTLS:
+                    smtp.starttls(context=context)
+                    smtp.ehlo()
+                auth = smtp.esmtp_features.get("auth", "?").strip()
+                try:
+                    smtp.login("jobfinder-diagnose-test@gmail.com", "abcdefghijklmnop")
+                    result = "Anmeldung mit Fantasie-Konto angenommen (unerwartet)"
+                except smtplib.SMTPAuthenticationError as exc:
+                    result = f"Fantasie-Konto korrekt abgelehnt mit Code {exc.smtp_code} – Gmail ist erreichbar"
+                except smtplib.SMTPServerDisconnected:
+                    result = "Gmail bricht auch beim Fantasie-Konto ab – vermutlich wird diese IP blockiert"
+                lines.append(f"Port {port}: verbunden, AUTH-Verfahren: {auth}. {result}")
+        except (smtplib.SMTPException, OSError) as exc:
+            lines.append(f"Port {port}: Verbindung fehlgeschlagen ({type(exc).__name__}: {exc})")
+    return lines
+
+
 def send_test_mail(now: datetime, secrets: Secrets) -> None:
     """Kurze Testmail mit einer Beispielstelle – prüft nur die Zugangsdaten, ohne Suche."""
     from .models import ScoreResult

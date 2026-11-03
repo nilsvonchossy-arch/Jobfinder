@@ -79,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     today = now.date().isoformat()
 
     if args.test_mail:
-        from src.notify import MailError, send_test_mail
+        from src.notify import MailError, diagnose_gmail, send_test_mail
 
         if not (secrets.smtp_user and secrets.smtp_pass and secrets.mail_to):
             log.error("SMTP_USER, SMTP_PASS und MAIL_TO müssen gesetzt sein.")
@@ -88,6 +88,9 @@ def main(argv: list[str] | None = None) -> int:
             send_test_mail(now, secrets)
         except MailError as exc:
             log.error("%s", exc)
+            log.info("Diagnose (Anmeldeversuch mit absichtlich falschem Fantasie-Konto):")
+            for line in diagnose_gmail():
+                log.info("  %s", line)
             return 1
         log.info("Testmail an %s gesendet.", secrets.mail_to)
         return 0
