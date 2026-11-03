@@ -104,3 +104,8 @@ preferences: |
 cv_path: cv.md
 db_path: data/jobs.db
 send_after_hour: 7          # Wiener Zeit; frühere Cron-Läufe beenden sich sofort
+
+# Wie du benachrichtigt wirst:
+#   github_issue – Treffer als Issue im Repo, dir zugewiesen; GitHub schickt dir dazu eine Mail (Standard)
+#   smtp         – eigene HTML-Mail über Gmail. Gmail blockiert das von GitHub-Servern aus -> nur lokal nutzbar.
+notify_via: github_issue

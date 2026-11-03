@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field, field_validator
@@ -41,6 +42,9 @@ class Config(BaseModel):
     cv_path: str = "cv.md"
     db_path: str = "data/jobs.db"
     send_after_hour: int = 7
+    # github_issue: Treffer als Issue im Repo (GitHub schickt dir eine Mail) – funktioniert in GitHub Actions.
+    # smtp: eigene HTML-Mail über Gmail – Gmail blockiert das aber von GitHub-Servern aus, also nur lokal.
+    notify_via: Literal["github_issue", "smtp"] = "github_issue"
 
     @field_validator("sites")
     @classmethod
@@ -67,6 +71,10 @@ class Secrets(BaseModel):
     smtp_user: str | None = None
     smtp_pass: str | None = None
     mail_to: str | None = None
+    # in GitHub Actions automatisch vorhanden (GITHUB_TOKEN muss im Workflow übergeben werden)
+    github_token: str | None = None
+    github_repository: str | None = None
+    github_owner: str | None = None
 
 
 def load_secrets() -> Secrets:
@@ -79,4 +87,7 @@ def load_secrets() -> Secrets:
         smtp_user=get("SMTP_USER"),
         smtp_pass=get("SMTP_PASS"),
         mail_to=get("MAIL_TO"),
+        github_token=get("GITHUB_TOKEN"),
+        github_repository=get("GITHUB_REPOSITORY"),
+        github_owner=get("GITHUB_REPOSITORY_OWNER"),
     )

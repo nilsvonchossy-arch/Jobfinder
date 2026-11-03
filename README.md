@@ -5,7 +5,8 @@ Täglicher Job-Agent für Werkstudenten- und Praktikumsstellen in Wien.
 1. holt neue Stellen der letzten 24 h von **LinkedIn, Indeed und Google Jobs** (über [python-jobspy](https://github.com/speedyapply/JobSpy)),
 2. filtert grob vor (Ausschlusswörter, Duplikate, schon gesehene Stellen), damit keine LLM-Kosten für offensichtlich unpassende Stellen entstehen,
 3. bewertet jede Stelle mit **Claude** gegen deinen Lebenslauf (Score 0–10 + Begründung + passende/fehlende Skills),
-4. schickt die Treffer (Score ≥ 7) als **HTML-Mail**; ohne Treffer kommt keine Mail,
+4. meldet die Treffer (Score ≥ 7) als **GitHub-Issue**, das dir zugewiesen wird – GitHub schickt dir dazu eine Mail;
+   ohne Treffer gibt es keine Benachrichtigung (lokal alternativ als eigene HTML-Mail über Gmail),
 5. zeigt alle bewerteten Stellen in einem **lokalen Dashboard** mit Filtern, Status (gemerkt, beworben, …) und Notizen.
 
 Bewirbt sich **nicht** automatisch.
@@ -113,7 +114,22 @@ Der Browser öffnet sich unter <http://localhost:8501> (anderer Port: `python da
   täglichen Lauf nicht verändert. Wenn du den Ordner löschst, sind sie weg; zum Sichern die Datei kopieren.
 - Das Laden ersetzt `data/jobs.db` durch den GitHub-Stand. Die vorherige Version bleibt als `data/jobs.db.bak` liegen.
 
-## Gmail-App-Passwort
+## Benachrichtigung
+
+Standard ist `notify_via: github_issue` in `config.yaml`: Bei Treffern legt der tägliche Lauf ein Issue
+„X neue Jobs für dich – <Datum>“ an und weist es dir zu. Dafür braucht es **kein Secret** – der Workflow nutzt sein
+eingebautes `GITHUB_TOKEN` (`permissions: issues: write`). GitHub schickt dir eine Mail, wenn dir ein Issue
+zugewiesen wird. Falls keine ankommt: github.com → Settings → Notifications → „Participating, @mentions and custom“
+→ Email aktivieren.
+
+**Warum nicht direkt per Gmail?** Gmail blockiert SMTP-Anmeldungen von den Servern von GitHub Actions (getestet am
+03.11.2026: Gmail bricht die Verbindung auch für ein frei erfundenes Konto ab). `notify_via: smtp` funktioniert
+deshalb nur, wenn du `main.py` auf deinem eigenen Rechner laufen lässt – dafür ist der Abschnitt unten.
+
+Test ohne Suche (ca. 1 Minute): Actions → *Daily job search* → *Run workflow* → `test_notification` anhaken.
+Lokal: `python main.py --test-notification`.
+
+## Gmail-App-Passwort (nur für `notify_via: smtp`, lokal)
 
 Gmail akzeptiert dein normales Passwort nicht für SMTP. Du brauchst ein App-Passwort:
 
@@ -127,8 +143,8 @@ Der Versand läuft über `smtp.gmail.com:465` (SSL). `MAIL_TO` kann dieselbe Adr
 
 Der Workflow `.github/workflows/daily.yml` läuft ohne eigenen Server.
 
-1. **Secrets anlegen**: Repo → *Settings* → *Secrets and variables* → *Actions* → *New repository secret*:
-   `ANTHROPIC_API_KEY`, `SMTP_USER`, `SMTP_PASS`, `MAIL_TO`.
+1. **Secret anlegen**: Repo → *Settings* → *Secrets and variables* → *Actions* → *New repository secret*:
+   `ANTHROPIC_API_KEY`. (`SMTP_USER`, `SMTP_PASS`, `MAIL_TO` werden nur für `notify_via: smtp` gebraucht.)
 2. **`cv.md` ausfüllen und pushen.** Das Repo ist privat; der Lebenslauf liegt also nicht öffentlich.
 3. **Testlauf**: *Actions* → *Daily job search* → *Run workflow* → `dry_run` anhaken.
    Ergebnis (`preview.html`, `jobs.csv`) liegt danach als Artefakt *dry-run-ergebnis* am Lauf.

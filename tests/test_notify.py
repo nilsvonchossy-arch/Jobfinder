@@ -128,9 +128,9 @@ def test_auth_error_not_retried_and_explained(fake_smtp):
     assert fake_smtp.sent == []
 
 
-def test_test_mail(fake_smtp):
-    notify.send_test_mail(NOW, GOOD)
-    assert fake_smtp.sent and fake_smtp.sent[0][1].startswith("Jobfinder: Testmail")
+def test_test_notification_via_smtp(fake_smtp):
+    notify.send_test_notification("smtp", NOW, GOOD)
+    assert fake_smtp.sent and fake_smtp.sent[0][1].startswith("Jobfinder: Test-Benachrichtigung")
 
 
 def test_diagnose_reports_reply_per_port(fake_smtp, monkeypatch):
@@ -142,3 +142,88 @@ def test_diagnose_reports_reply_per_port(fake_smtp, monkeypatch):
     lines = notify.diagnose_gmail()
     assert "Port 465" in lines[0] and "535" in lines[0] and "LOGIN PLAIN" in lines[0]
     assert "Port 587" in lines[1] and "blockiert" in lines[1]
+
+
+
+# --- GitHub-Issue ------------------------------------------------------------------------------
+import io  # noqa: E402
+import json as _json  # noqa: E402
+import urllib.error  # noqa: E402
+
+GH = Secrets(github_token="t", github_repository="me/Jobfinder", github_owner="me")
+
+
+def test_markdown_escapes_and_neutralizes_mentions():
+    j = job("Werkstudent [KI] @firma", 9, "remote")
+    j.url = "https://x.y/job(1)"
+    md = notify.build_markdown([j], NOW)
+    assert "\\[KI\\]" in md and "@\u200bfirma" in md and "@firma" not in md
+    assert "(https://x.y/job%281%29)" in md
+    assert "🏠 Remote" in md and "**9/10**" in md
+
+
+def test_markdown_truncates_very_long_bodies():
+    jobs = [job(f"Stelle {i}", 8, "hybrid") for i in range(400)]
+    for j in jobs:
+        j.score.begruendung = "x" * 400
+    md = notify.build_markdown(jobs, NOW)
+    assert len(md) <= notify.MAX_ISSUE_BODY + 500 and "weitere Treffer" in md
+
+
+class FakeResponse(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def _http_error(code):
+    return urllib.error.HTTPError("u", code, "err", {}, io.BytesIO(b"{}"))
+
+
+def test_create_issue_assigns_owner(monkeypatch):
+    calls = []
+
+    def fake_urlopen(req, timeout):
+        calls.append((req.full_url, _json.loads(req.data), req.get_header("Authorization")))
+        return FakeResponse(b'{"html_url": "https://github.com/me/Jobfinder/issues/1"}')
+    monkeypatch.setattr(notify.urllib.request, "urlopen", fake_urlopen)
+    url = notify.create_github_issue("T", "B", GH)
+    assert url.endswith("/issues/1")
+    assert calls[0][0] == "https://api.github.com/repos/me/Jobfinder/issues"
+    assert calls[0][1] == {"title": "T", "body": "B", "assignees": ["me"]} and calls[0][2] == "Bearer t"
+
+
+def test_create_issue_retries_without_assignee_on_422(monkeypatch):
+    payloads = []
+
+    def fake_urlopen(req, timeout):
+        payloads.append(_json.loads(req.data))
+        if len(payloads) == 1:
+            raise _http_error(422)
+        return FakeResponse(b'{"html_url": "u"}')
+    monkeypatch.setattr(notify.urllib.request, "urlopen", fake_urlopen)
+    assert notify.create_github_issue("T", "B", GH) == "u"
+    assert "assignees" not in payloads[1]
+
+
+def test_create_issue_permission_error_is_explained(monkeypatch):
+    def fake_urlopen(req, timeout):
+        raise _http_error(403)
+    monkeypatch.setattr(notify.urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(notify.NotifyError, match="issues: write"):
+        notify.create_github_issue("T", "B", GH)
+
+
+def test_missing_config():
+    assert notify.missing_config("github_issue", GH) is None
+    assert "GitHub Actions" in notify.missing_config("github_issue", Secrets())
+    assert notify.missing_config("smtp", GOOD) is None
+    assert "SMTP_USER" in notify.missing_config("smtp", Secrets())
+
+
+def test_deliver_dispatches(monkeypatch, fake_smtp):
+    monkeypatch.setattr(notify, "create_github_issue", lambda title, body, s: f"https://issue/{title}")
+    assert notify.deliver("github_issue", [job("A", 9, "remote")], NOW, GH).startswith("GitHub-Issue https://issue/1 neuer Job")
+    assert notify.deliver("smtp", [job("A", 9, "remote")], NOW, GOOD) == "Mail an nils@gmail.com"

@@ -12,13 +12,14 @@ on:
         description: "Dry run (keine Mail, DB bleibt unverändert, HTML-Vorschau als Artefakt)"
         type: boolean
         default: false
-      test_mail:
-        description: "Nur Testmail senden (prüft die SMTP-Secrets, keine Suche, ca. 1 Minute)"
+      test_notification:
+        description: "Nur Test-Benachrichtigung schicken (legt ein Test-Issue an, keine Suche, ca. 1 Minute)"
         type: boolean
         default: false
 
 permissions:
   contents: write   # zum Pushen der DB auf den Branch "state"
+  issues: write     # Treffer als Issue anlegen (GitHub schickt dir dazu eine Mail)
 
 concurrency:
   group: jobfinder
@@ -79,9 +80,10 @@ jobs:
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           ARGS=""
-          if [ "${{ inputs.test_mail }}" = "true" ]; then python main.py --test-mail; exit $?; fi
+          if [ "${{ inputs.test_notification }}" = "true" ]; then python main.py --test-notification; exit $?; fi
           if [ "${{ inputs.dry_run }}" = "true" ]; then ARGS="$ARGS --dry-run --csv jobs.csv"; fi
           # Manueller Start: Uhrzeit-/"heute schon gelaufen"-Prüfung überspringen
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then ARGS="$ARGS --force"; fi
@@ -94,12 +96,13 @@ jobs:
           name: dry-run-ergebnis
           path: |
             preview.html
+            preview.md
             jobs.csv
           if-no-files-found: ignore
 
       - name: DB auf Branch "state" speichern
         # auch nach einem Fehler speichern, damit bereits bewertete Jobs nicht erneut Kosten verursachen
-        if: steps.gate.outputs.run == 'true' && inputs.dry_run != true && inputs.test_mail != true && !cancelled()
+        if: steps.gate.outputs.run == 'true' && inputs.dry_run != true && inputs.test_notification != true && !cancelled()
         working-directory: data
         run: |
           [ -f jobs.db ] || { echo "keine DB vorhanden"; exit 0; }

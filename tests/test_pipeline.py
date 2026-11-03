@@ -46,7 +46,13 @@ def env(tmp_path, monkeypatch):
                         lambda self, c, cv, key, client_=None: orig_init(self, c, cv, key, client=client))
     sent = []
     import src.notify
-    monkeypatch.setattr(src.notify, "send_mail", lambda subject, hits, now, s: sent.append((subject, hits)))
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "me/Jobfinder")
+
+    def fake_deliver(via, hits, now, s):
+        sent.append((src.notify.build_subject(len(hits), now), hits))
+        return "test"
+    monkeypatch.setattr(src.notify, "deliver", fake_deliver)
     monkeypatch.chdir(tmp_path)
     return {"cfg": str(cfg), "client": client, "sent": sent, "tmp": tmp_path}
 
@@ -97,24 +103,31 @@ def test_mail_failure_keeps_hits_for_next_run(env, monkeypatch):
     import src.notify
 
     def boom(*a, **k):
-        raise src.notify.MailError("kaputt")
+        raise src.notify.NotifyError("kaputt")
 
-    monkeypatch.setattr(src.notify, "send_mail", boom)
+    monkeypatch.setattr(src.notify, "deliver", boom)
     assert app.main(["--config", env["cfg"], "--force"]) == 1
     from src.db import JobDB
     with JobDB(env["tmp"] / "jobs.db") as db:
         assert db.count_seen() == 1          # nur die ausgeschlossene "Senior"-Stelle
         assert not db.has_run_on(app.datetime.now(app.VIENNA).date().isoformat())
     # nächster Lauf (Mail geht wieder): Treffer werden erneut bewertet und gemeldet
-    monkeypatch.setattr(src.notify, "send_mail", lambda subject, hits, now, s: env["sent"].append((subject, hits)))
+    monkeypatch.setattr(src.notify, "deliver", lambda via, hits, now, s: env["sent"].append(("x", hits)) or "ok")
     assert app.main(["--config", env["cfg"], "--force"]) == 0
     assert len(env["sent"]) == 1
 
 
-def test_test_mail_flag(env, monkeypatch):
+def test_test_notification_flag(env, monkeypatch):
     import src.notify
     calls = []
-    monkeypatch.setattr(src.notify, "send_test_mail", lambda now, s: calls.append(s.mail_to))
-    assert app.main(["--config", env["cfg"], "--test-mail"]) == 0
-    assert calls == ["me@gmail.com"]
+    monkeypatch.setattr(src.notify, "send_test_notification", lambda via, now, s: calls.append(via) or "ok")
+    assert app.main(["--config", env["cfg"], "--test-notification"]) == 0
+    assert app.main(["--config", env["cfg"], "--test-mail"]) == 0   # alter Name funktioniert weiter
+    assert calls == ["github_issue", "github_issue"]
     assert env["client"].requests == []      # keine Suche, kein LLM
+
+
+def test_real_run_without_github_token_stops_early(env, monkeypatch):
+    monkeypatch.delenv("GITHUB_TOKEN")
+    assert app.main(["--config", env["cfg"], "--force"]) == 2
+    assert env["client"].requests == []      # bricht vor Suche und LLM ab

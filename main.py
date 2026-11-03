@@ -36,8 +36,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--csv", metavar="PFAD", help="Neue Jobs (nach Vorfilter) als CSV speichern")
     p.add_argument("--preview", metavar="PFAD", default=None,
                    help="HTML-Mail zusätzlich als Datei speichern (bei --dry-run Default: preview.html)")
-    p.add_argument("--test-mail", action="store_true",
-                   help="Nur eine Testmail senden (prüft SMTP-Secrets), keine Suche")
+    p.add_argument("--test-notification", "--test-mail", dest="test_notification", action="store_true",
+                   help="Nur eine Test-Benachrichtigung schicken (Issue bzw. Mail), keine Suche")
     p.add_argument("-v", "--verbose", action="store_true")
     return p.parse_args(argv)
 
@@ -78,21 +78,23 @@ def main(argv: list[str] | None = None) -> int:
     now = datetime.now(VIENNA)
     today = now.date().isoformat()
 
-    if args.test_mail:
-        from src.notify import MailError, diagnose_gmail, send_test_mail
+    if args.test_notification:
+        from src.notify import NotifyError, diagnose_gmail, missing_config, send_test_notification
 
-        if not (secrets.smtp_user and secrets.smtp_pass and secrets.mail_to):
-            log.error("SMTP_USER, SMTP_PASS und MAIL_TO müssen gesetzt sein.")
+        problem = missing_config(cfg.notify_via, secrets)
+        if problem:
+            log.error("%s", problem)
             return 2
         try:
-            send_test_mail(now, secrets)
-        except MailError as exc:
+            where = send_test_notification(cfg.notify_via, now, secrets)
+        except NotifyError as exc:
             log.error("%s", exc)
-            log.info("Diagnose (Anmeldeversuch mit absichtlich falschem Fantasie-Konto):")
-            for line in diagnose_gmail():
-                log.info("  %s", line)
+            if cfg.notify_via == "smtp":
+                log.info("Diagnose (Anmeldeversuch mit absichtlich falschem Fantasie-Konto):")
+                for line in diagnose_gmail():
+                    log.info("  %s", line)
             return 1
-        log.info("Testmail an %s gesendet.", secrets.mail_to)
+        log.info("Test-Benachrichtigung gesendet: %s", where)
         return 0
 
     db = JobDB(cfg.db_path)
@@ -113,9 +115,13 @@ def main(argv: list[str] | None = None) -> int:
     if need_llm and not secrets.anthropic_api_key:
         log.error("ANTHROPIC_API_KEY fehlt (oder --no-score verwenden).")
         return 2
-    if persist and not (secrets.smtp_user and secrets.smtp_pass and secrets.mail_to):
-        log.error("SMTP_USER, SMTP_PASS und MAIL_TO müssen gesetzt sein (oder --dry-run verwenden).")
-        return 2
+    if persist:
+        from src.notify import missing_config
+
+        problem = missing_config(cfg.notify_via, secrets)
+        if problem:
+            log.error("%s", problem)
+            return 2
 
     # --- 1. Scrapen ---
     log.info("Scrape %d Begriffe × %d Börsen ...", len(cfg.search_terms), len(cfg.sites))
@@ -175,28 +181,31 @@ def main(argv: list[str] | None = None) -> int:
 
     # --- 4. Ausgabe / Mail ---
     if need_llm:
-        from src.notify import MailError, build_html, build_subject, print_console, send_mail
+        from src.notify import NotifyError, build_html, build_markdown, deliver, print_console
 
         preview_path = args.preview or ("preview.html" if args.dry_run else None)
         if hits and preview_path:
             with open(preview_path, "w", encoding="utf-8") as f:
                 f.write(build_html(hits, now))
-            log.info("HTML-Vorschau gespeichert: %s", preview_path)
+            md_path = str(preview_path).rsplit(".", 1)[0] + ".md"
+            with open(md_path, "w", encoding="utf-8") as f:
+                f.write(build_markdown(hits, now))
+            log.info("Vorschau gespeichert: %s (Mail) und %s (GitHub-Issue)", preview_path, md_path)
 
         if args.dry_run:
             print_console(scored, cfg.min_score)
         elif hits:
             try:
-                send_mail(build_subject(len(hits), now), hits, now, secrets)
-            except MailError as exc:
+                where = deliver(cfg.notify_via, hits, now, secrets)
+            except NotifyError as exc:
                 # Bewertete Stellen NICHT als gesehen speichern – der nächste Lauf meldet sie erneut.
                 log.error("%s", exc)
                 log.error("Die %d Treffer werden beim nächsten erfolgreichen Lauf erneut gemeldet.", len(hits))
                 db.close()
                 return 1
-            log.info("Mail mit %d Treffern an %s gesendet.", len(hits), secrets.mail_to)
+            log.info("Benachrichtigung mit %d Treffern verschickt: %s", len(hits), where)
         else:
-            log.info("Keine Treffer ≥ %d – keine Mail.", cfg.min_score)
+            log.info("Keine Treffer ≥ %d – keine Benachrichtigung.", cfg.min_score)
 
         if persist:
             hit_ids = {id(j) for j in hits}

@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 import html
+import json
 import logging
+import re
 import smtplib
 import ssl
+import urllib.error
+import urllib.request
 from datetime import datetime
 from email.message import EmailMessage
 
@@ -18,8 +22,12 @@ SMTP_PORT = 465            # SSL
 SMTP_PORT_STARTTLS = 587   # Fallback, falls 465 die Verbindung abbricht
 
 
-class MailError(RuntimeError):
-    """Mailversand fehlgeschlagen – Meldung ist für den Nutzer verständlich formuliert."""
+class NotifyError(RuntimeError):
+    """Benachrichtigung fehlgeschlagen – Meldung ist für den Nutzer verständlich formuliert."""
+
+
+class MailError(NotifyError):
+    """Mailversand per SMTP fehlgeschlagen."""
 SITE_NAMES = {"linkedin": "LinkedIn", "indeed": "Indeed", "google": "Google Jobs"}
 HOMEOFFICE_TEXT = {"remote": "🏠 Remote", "hybrid": "🏠 Hybrid/Homeoffice"}
 
@@ -285,16 +293,145 @@ def diagnose_gmail() -> list[str]:
     return lines
 
 
-def send_test_mail(now: datetime, secrets: Secrets) -> None:
-    """Kurze Testmail mit einer Beispielstelle – prüft nur die Zugangsdaten, ohne Suche."""
+# --- GitHub-Issue als Benachrichtigung ------------------------------------------------------------
+GITHUB_API = "https://api.github.com"
+MAX_ISSUE_BODY = 60000  # GitHub erlaubt 65 536 Zeichen
+
+_MD_SPECIAL = re.compile(r"([\\`*_{}\[\]<>#|~])")
+
+
+def _md(text: str) -> str:
+    """Text aus Stellenanzeigen sicher in Markdown einsetzen.
+
+    Escaped Markdown-Sonderzeichen und entschärft @-Erwähnungen, damit eine Anzeige mit "@firma" keine fremden
+    GitHub-Nutzer benachrichtigt.
+    """
+    t = _MD_SPECIAL.sub(r"\\\1", (text or "").replace("\r", " ").replace("\n", " "))
+    return t.replace("@", "@\u200b")
+
+
+def build_markdown(jobs: list[Job], now: datetime) -> str:
+    summary = _homeoffice_summary(jobs)
+    parts = [
+        f"**Jobfinder · {now.strftime('%d.%m.%Y')}** – {summary}Sortiert nach Passung, bei Gleichstand Homeoffice zuerst.",
+        "",
+    ]
+    for i, j in enumerate(jobs, 1):
+        s = j.score
+        url = _safe_url(j.url).replace(" ", "%20").replace("(", "%28").replace(")", "%29")
+        meta = [f"**{s.score}/10**"]
+        if s.has_homeoffice:
+            meta.append(HOMEOFFICE_TEXT[s.arbeitsmodell])
+        meta += [_md(x) for x in (j.company, j.location, SITE_NAMES.get(j.site, j.site)) if x]
+        skills = [f"✓ {_md(x)}" for x in s.passende_skills] + [f"✕ {_md(x)}" for x in s.fehlende_skills]
+        block = [
+            "---",
+            "",
+            f"### {i}. [{_md(j.title)}]({url})",
+            " · ".join(meta),
+            "",
+            _md(s.begruendung),
+        ]
+        if skills:
+            block += ["", " · ".join(skills)]
+        block.append("")
+        candidate = "\n".join(parts + block)
+        if len(candidate) > MAX_ISSUE_BODY:
+            parts += ["---", "", f"_… und {len(jobs) - i + 1} weitere Treffer (zu lang für ein Issue)._", ""]
+            break
+        parts += block
+    parts += ["---", "",
+              "<sub>Automatisch bewertet – bitte vor einer Bewerbung selbst prüfen. "
+              "Status und Notizen pflegst du im Dashboard (`python dashboard.py`). "
+              "Dieses Issue kannst du schließen, sobald du die Stellen angesehen hast.</sub>"]
+    return "\n".join(parts)
+
+
+def _github_request(method: str, path: str, token: str, payload: dict) -> dict:
+    req = urllib.request.Request(
+        GITHUB_API + path,
+        data=json.dumps(payload).encode(),
+        method=method,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Content-Type": "application/json",
+            "User-Agent": "jobfinder",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=30) as res:
+        return json.loads(res.read() or b"{}")
+
+
+def create_github_issue(title: str, body: str, secrets: Secrets) -> str:
+    """Legt ein Issue an und weist es dem Repo-Besitzer zu (GitHub schickt ihm dazu eine Mail)."""
+    if not (secrets.github_token and secrets.github_repository):
+        raise NotifyError("GITHUB_TOKEN/GITHUB_REPOSITORY fehlen – die Issue-Benachrichtigung funktioniert nur in "
+                          "GitHub Actions. Lokal: --dry-run verwenden oder notify_via: smtp setzen.")
+    path = f"/repos/{secrets.github_repository}/issues"
+    payload = {"title": title, "body": body}
+    if secrets.github_owner:
+        payload["assignees"] = [secrets.github_owner]
+    try:
+        try:
+            data = _github_request("POST", path, secrets.github_token, payload)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 422 and "assignees" in payload:  # Zuweisen nicht möglich -> ohne Zuweisung anlegen
+                log.warning("Issue konnte nicht zugewiesen werden (422) – lege es ohne Zuweisung an")
+                payload.pop("assignees")
+                data = _github_request("POST", path, secrets.github_token, payload)
+            else:
+                raise
+    except urllib.error.HTTPError as exc:
+        hint = ""
+        if exc.code in (401, 403, 404):
+            hint = (" Der Workflow braucht 'permissions: issues: write' und muss GITHUB_TOKEN an den Schritt "
+                    "übergeben; außerdem müssen Issues im Repo aktiviert sein (Settings → General → Features).")
+        raise NotifyError(f"GitHub-Issue konnte nicht angelegt werden (HTTP {exc.code}).{hint}") from None
+    except (urllib.error.URLError, OSError) as exc:
+        raise NotifyError(f"GitHub nicht erreichbar: {exc}") from None
+    return data.get("html_url", "(ohne URL)")
+
+
+# --- Gemeinsamer Einstieg -----------------------------------------------------------------------
+def missing_config(via: str, secrets: Secrets) -> str | None:
+    """Fehlermeldung, falls für den gewählten Weg etwas fehlt – sonst None."""
+    if via == "smtp" and not (secrets.smtp_user and secrets.smtp_pass and secrets.mail_to):
+        return "SMTP_USER, SMTP_PASS und MAIL_TO müssen gesetzt sein (oder --dry-run verwenden)."
+    if via == "github_issue" and not (secrets.github_token and secrets.github_repository):
+        return ("GITHUB_TOKEN und GITHUB_REPOSITORY fehlen – die Issue-Benachrichtigung läuft nur in GitHub Actions. "
+                "Lokal: --dry-run verwenden oder in config.yaml notify_via: smtp setzen.")
+    return None
+
+
+def deliver(via: str, jobs: list[Job], now: datetime, secrets: Secrets) -> str:
+    """Schickt die Treffer über den gewählten Weg. Gibt eine kurze Beschreibung zurück (für das Log)."""
+    subject = build_subject(len(jobs), now)
+    if via == "smtp":
+        send_mail(subject, jobs, now, secrets)
+        return f"Mail an {secrets.mail_to}"
+    url = create_github_issue(subject, build_markdown(jobs, now), secrets)
+    return f"GitHub-Issue {url}"
+
+
+def _sample_job() -> Job:
     from .models import ScoreResult
 
     job = Job(title="Beispiel: Werkstudent:in KI-Automatisierung", company="Jobfinder-Test", location="Remote",
               url="https://github.com/nilsvonchossy-arch/Jobfinder", site="linkedin")
-    job.score = ScoreResult(score=9, begruendung="Das ist eine Testmail – wenn du sie siehst, funktioniert der "
-                            "Versand. Echte Stellen kommen mit dem täglichen Lauf.",
-                            passende_skills=["Testmail"], fehlende_skills=[], arbeitsmodell="remote")
-    send_mail(f"Jobfinder: Testmail – {now.strftime('%d.%m.%Y %H:%M')}", [job], now, secrets)
+    job.score = ScoreResult(score=9, begruendung="Das ist eine Test-Benachrichtigung – wenn du sie siehst, "
+                            "funktioniert der Versand. Echte Stellen kommen mit dem täglichen Lauf.",
+                            passende_skills=["Test"], fehlende_skills=[], arbeitsmodell="remote")
+    return job
+
+
+def send_test_notification(via: str, now: datetime, secrets: Secrets) -> str:
+    title = f"Jobfinder: Test-Benachrichtigung – {now.strftime('%d.%m.%Y %H:%M')}"
+    if via == "smtp":
+        send_mail(title, [_sample_job()], now, secrets)
+        return f"Testmail an {secrets.mail_to}"
+    return "GitHub-Issue " + create_github_issue(title, build_markdown([_sample_job()], now), secrets)
 
 
 def print_console(jobs: list[Job], min_score: int) -> None:
