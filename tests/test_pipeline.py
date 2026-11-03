@@ -91,3 +91,30 @@ def test_no_mail_when_no_hits(env, monkeypatch):
     monkeypatch.setattr(app, "scrape_all", lambda c: (jobs()[3:], {}, []))
     assert app.main(["--config", env["cfg"], "--force"]) == 0
     assert env["sent"] == []
+
+
+def test_mail_failure_keeps_hits_for_next_run(env, monkeypatch):
+    import src.notify
+
+    def boom(*a, **k):
+        raise src.notify.MailError("kaputt")
+
+    monkeypatch.setattr(src.notify, "send_mail", boom)
+    assert app.main(["--config", env["cfg"], "--force"]) == 1
+    from src.db import JobDB
+    with JobDB(env["tmp"] / "jobs.db") as db:
+        assert db.count_seen() == 1          # nur die ausgeschlossene "Senior"-Stelle
+        assert not db.has_run_on(app.datetime.now(app.VIENNA).date().isoformat())
+    # nächster Lauf (Mail geht wieder): Treffer werden erneut bewertet und gemeldet
+    monkeypatch.setattr(src.notify, "send_mail", lambda subject, hits, now, s: env["sent"].append((subject, hits)))
+    assert app.main(["--config", env["cfg"], "--force"]) == 0
+    assert len(env["sent"]) == 1
+
+
+def test_test_mail_flag(env, monkeypatch):
+    import src.notify
+    calls = []
+    monkeypatch.setattr(src.notify, "send_test_mail", lambda now, s: calls.append(s.mail_to))
+    assert app.main(["--config", env["cfg"], "--test-mail"]) == 0
+    assert calls == ["me@gmail.com"]
+    assert env["client"].requests == []      # keine Suche, kein LLM

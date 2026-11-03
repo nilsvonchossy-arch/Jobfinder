@@ -12,6 +12,10 @@ on:
         description: "Dry run (keine Mail, DB bleibt unverändert, HTML-Vorschau als Artefakt)"
         type: boolean
         default: false
+      test_mail:
+        description: "Nur Testmail senden (prüft die SMTP-Secrets, keine Suche, ca. 1 Minute)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write   # zum Pushen der DB auf den Branch "state"
@@ -77,6 +81,7 @@ jobs:
           MAIL_TO: ${{ secrets.MAIL_TO }}
         run: |
           ARGS=""
+          if [ "${{ inputs.test_mail }}" = "true" ]; then python main.py --test-mail; exit $?; fi
           if [ "${{ inputs.dry_run }}" = "true" ]; then ARGS="$ARGS --dry-run --csv jobs.csv"; fi
           # Manueller Start: Uhrzeit-/"heute schon gelaufen"-Prüfung überspringen
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then ARGS="$ARGS --force"; fi
@@ -94,7 +99,7 @@ jobs:
 
       - name: DB auf Branch "state" speichern
         # auch nach einem Fehler speichern, damit bereits bewertete Jobs nicht erneut Kosten verursachen
-        if: steps.gate.outputs.run == 'true' && inputs.dry_run != true && !cancelled()
+        if: steps.gate.outputs.run == 'true' && inputs.dry_run != true && inputs.test_mail != true && !cancelled()
         working-directory: data
         run: |
           [ -f jobs.db ] || { echo "keine DB vorhanden"; exit 0; }

@@ -36,6 +36,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--csv", metavar="PFAD", help="Neue Jobs (nach Vorfilter) als CSV speichern")
     p.add_argument("--preview", metavar="PFAD", default=None,
                    help="HTML-Mail zusätzlich als Datei speichern (bei --dry-run Default: preview.html)")
+    p.add_argument("--test-mail", action="store_true",
+                   help="Nur eine Testmail senden (prüft SMTP-Secrets), keine Suche")
     p.add_argument("-v", "--verbose", action="store_true")
     return p.parse_args(argv)
 
@@ -75,6 +77,20 @@ def main(argv: list[str] | None = None) -> int:
     secrets = load_secrets()
     now = datetime.now(VIENNA)
     today = now.date().isoformat()
+
+    if args.test_mail:
+        from src.notify import MailError, send_test_mail
+
+        if not (secrets.smtp_user and secrets.smtp_pass and secrets.mail_to):
+            log.error("SMTP_USER, SMTP_PASS und MAIL_TO müssen gesetzt sein.")
+            return 2
+        try:
+            send_test_mail(now, secrets)
+        except MailError as exc:
+            log.error("%s", exc)
+            return 1
+        log.info("Testmail an %s gesendet.", secrets.mail_to)
+        return 0
 
     db = JobDB(cfg.db_path)
     # --no-score ist ein reiner Testmodus: nichts in die DB schreiben, keine Mail
@@ -156,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # --- 4. Ausgabe / Mail ---
     if need_llm:
-        from src.notify import build_html, build_subject, print_console, send_mail
+        from src.notify import MailError, build_html, build_subject, print_console, send_mail
 
         preview_path = args.preview or ("preview.html" if args.dry_run else None)
         if hits and preview_path:
@@ -167,7 +183,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.dry_run:
             print_console(scored, cfg.min_score)
         elif hits:
-            send_mail(build_subject(len(hits), now), hits, now, secrets)
+            try:
+                send_mail(build_subject(len(hits), now), hits, now, secrets)
+            except MailError as exc:
+                # Bewertete Stellen NICHT als gesehen speichern – der nächste Lauf meldet sie erneut.
+                log.error("%s", exc)
+                log.error("Die %d Treffer werden beim nächsten erfolgreichen Lauf erneut gemeldet.", len(hits))
+                db.close()
+                return 1
             log.info("Mail mit %d Treffern an %s gesendet.", len(hits), secrets.mail_to)
         else:
             log.info("Keine Treffer ≥ %d – keine Mail.", cfg.min_score)

@@ -14,7 +14,12 @@ from .models import WORK_MODE_RANK, Job
 log = logging.getLogger(__name__)
 
 SMTP_HOST = "smtp.gmail.com"
-SMTP_PORT = 465
+SMTP_PORT = 465            # SSL
+SMTP_PORT_STARTTLS = 587   # Fallback, falls 465 die Verbindung abbricht
+
+
+class MailError(RuntimeError):
+    """Mailversand fehlgeschlagen – Meldung ist für den Nutzer verständlich formuliert."""
 SITE_NAMES = {"linkedin": "LinkedIn", "indeed": "Indeed", "google": "Google Jobs"}
 HOMEOFFICE_TEXT = {"remote": "🏠 Remote", "hybrid": "🏠 Hybrid/Homeoffice"}
 
@@ -174,6 +179,48 @@ def build_text(jobs: list[Job], now: datetime) -> str:
     return "\n".join(lines)
 
 
+def smtp_secret_hints(secrets: Secrets) -> list[str]:
+    """Hinweise zu typischen Fehlern in den SMTP-Secrets – ohne deren Inhalt preiszugeben."""
+    hints = []
+    user, pw, to = secrets.smtp_user or "", secrets.smtp_pass or "", secrets.mail_to or ""
+    if "@" not in user or user.count("@") != 1 or " " in user:
+        hints.append("SMTP_USER sieht nicht wie eine E-Mail-Adresse aus (komplette Gmail-Adresse eintragen).")
+    elif not user.lower().endswith(("@gmail.com", "@googlemail.com")):
+        hints.append("SMTP_USER ist keine @gmail.com-Adresse – bei Google-Workspace-Konten ist das ok, sonst prüfen.")
+    if not user.isascii() or not pw.isascii():
+        hints.append("SMTP_USER oder SMTP_PASS enthält Sonderzeichen außerhalb von ASCII (z. B. Umlaute, "
+                     "unsichtbare Zeichen aus der Zwischenablage).")
+    compact = pw.replace(" ", "")
+    if " " in pw:
+        hints.append("SMTP_PASS enthält Leerzeichen – das App-Passwort am besten ohne Leerzeichen eintragen.")
+    if len(compact) != 16 or not compact.isalpha():
+        hints.append(f"SMTP_PASS hat {len(compact)} Zeichen (ohne Leerzeichen); ein Gmail-App-Passwort hat genau "
+                     "16 Buchstaben. Vermutlich ist das normale Google-Passwort oder ein Tippfehler eingetragen.")
+    if "@" not in to:
+        hints.append("MAIL_TO sieht nicht wie eine E-Mail-Adresse aus.")
+    return hints
+
+
+def _deliver(msg: EmailMessage, secrets: Secrets) -> None:
+    context = ssl.create_default_context()
+    try:
+        with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, context=context, timeout=30) as smtp:
+            smtp.login(secrets.smtp_user, secrets.smtp_pass)
+            smtp.send_message(msg)
+            return
+    except (smtplib.SMTPServerDisconnected, ConnectionError, TimeoutError, OSError) as exc:
+        if isinstance(exc, smtplib.SMTPResponseException):
+            raise
+        log.warning("Port %d: Verbindung abgebrochen (%s) – versuche Port %d mit STARTTLS",
+                    SMTP_PORT, exc, SMTP_PORT_STARTTLS)
+    with smtplib.SMTP(SMTP_HOST, SMTP_PORT_STARTTLS, timeout=30) as smtp:
+        smtp.ehlo()
+        smtp.starttls(context=context)
+        smtp.ehlo()
+        smtp.login(secrets.smtp_user, secrets.smtp_pass)
+        smtp.send_message(msg)
+
+
 def send_mail(subject: str, jobs: list[Job], now: datetime, secrets: Secrets) -> None:
     msg = EmailMessage()
     msg["Subject"] = subject
@@ -182,10 +229,38 @@ def send_mail(subject: str, jobs: list[Job], now: datetime, secrets: Secrets) ->
     msg.set_content(build_text(jobs, now))
     msg.add_alternative(build_html(jobs, now), subtype="html")
 
-    context = ssl.create_default_context()
-    with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, context=context, timeout=30) as smtp:
-        smtp.login(secrets.smtp_user, secrets.smtp_pass)
-        smtp.send_message(msg)
+    try:
+        _deliver(msg, secrets)
+    except smtplib.SMTPAuthenticationError as exc:
+        raise MailError(_explain(
+            f"Gmail hat die Anmeldung abgelehnt ({exc.smtp_code}). SMTP_USER und SMTP_PASS (App-Passwort) prüfen.",
+            secrets)) from None
+    except smtplib.SMTPServerDisconnected as exc:
+        raise MailError(_explain(
+            f"Gmail hat die Verbindung bei der Anmeldung beendet ({exc}) – auf Port 465 und 587. Das passiert meist "
+            "bei fehlerhaften Zugangsdaten (z. B. Zeichen, die nicht in ein App-Passwort gehören).", secrets)) from None
+    except (smtplib.SMTPException, OSError) as exc:
+        raise MailError(_explain(f"Mailversand fehlgeschlagen: {type(exc).__name__}: {exc}", secrets)) from None
+
+
+def _explain(message: str, secrets: Secrets) -> str:
+    hints = smtp_secret_hints(secrets)
+    if hints:
+        return message + "\nHinweise zu den Secrets:\n  - " + "\n  - ".join(hints)
+    return message + "\nDie Secrets sehen formal korrekt aus (Adresse + 16-stelliges App-Passwort). Prüfe, ob das " \
+        "App-Passwort zum Konto in SMTP_USER gehört und noch existiert (myaccount.google.com/apppasswords)."
+
+
+def send_test_mail(now: datetime, secrets: Secrets) -> None:
+    """Kurze Testmail mit einer Beispielstelle – prüft nur die Zugangsdaten, ohne Suche."""
+    from .models import ScoreResult
+
+    job = Job(title="Beispiel: Werkstudent:in KI-Automatisierung", company="Jobfinder-Test", location="Remote",
+              url="https://github.com/nilsvonchossy-arch/Jobfinder", site="linkedin")
+    job.score = ScoreResult(score=9, begruendung="Das ist eine Testmail – wenn du sie siehst, funktioniert der "
+                            "Versand. Echte Stellen kommen mit dem täglichen Lauf.",
+                            passende_skills=["Testmail"], fehlende_skills=[], arbeitsmodell="remote")
+    send_mail(f"Jobfinder: Testmail – {now.strftime('%d.%m.%Y %H:%M')}", [job], now, secrets)
 
 
 def print_console(jobs: list[Job], min_score: int) -> None:
