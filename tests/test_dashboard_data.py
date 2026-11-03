@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from src.dashboard_data import StatusStore, filter_jobs, load_jobs, sync_from_github
+from src.dashboard_data import StatusStore, job_to_dict, last_run, load_jobs, sync_from_github
 from src.db import JobDB
 from src.models import Job, ScoreResult
 
@@ -69,15 +69,13 @@ def test_status_store_roundtrip(tmp_path, db_path):
         store.set("x", status="Quatsch")
 
 
-def test_filter_jobs(db_path):
-    jobs = load_jobs(db_path)
-    assert [j.title for j in filter_jobs(jobs, min_score=7)] == ["Werkstudent BI"]
-    assert [j.title for j in filter_jobs(jobs, sites=["indeed"])] == ["Praktikum HR"]
-    assert [j.title for j in filter_jobs(jobs, text="hr")] == ["Praktikum HR"]
-    assert filter_jobs(jobs, statuses=["Beworben"]) == []
-    later = datetime.now(timezone.utc) + timedelta(days=10)
-    assert filter_jobs(jobs, days=7, now=later) == []
-    assert len(filter_jobs(jobs, days=None, now=later)) == 2
+def test_job_to_dict_and_last_run(db_path):
+    d = job_to_dict(load_jobs(db_path)[0])
+    assert {"id", "title", "score", "begruendung", "arbeitsmodell", "status", "note", "first_seen"} <= d.keys()
+    assert last_run(db_path) is None
+    with JobDB(db_path) as db:
+        db.record_run("2026-11-03", 100, 50, 40, 6)
+    assert last_run(db_path) == {"date": "2026-11-03", "new": 50, "scored": 40, "hits": 6}
 
 
 def test_sync_from_github(tmp_path, db_path):
@@ -109,9 +107,3 @@ def test_sync_without_state_branch(tmp_path):
     subprocess.run(["git", "clone", "-q", str(tmp_path / "r.git"), str(tmp_path / "l")], check=True, capture_output=True)
     with pytest.raises(RuntimeError, match="noch keinen Branch"):
         sync_from_github(tmp_path / "l", tmp_path / "l" / "data" / "jobs.db")
-
-
-def test_homeoffice_filter(db_path):
-    jobs = load_jobs(db_path)
-    assert {j.title: j.arbeitsmodell for j in jobs} == {"Werkstudent BI": "remote", "Praktikum HR": "unbekannt"}
-    assert [j.title for j in filter_jobs(jobs, homeoffice_only=True)] == ["Werkstudent BI"]

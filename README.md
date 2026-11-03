@@ -12,7 +12,8 @@ Bewirbt sich **nicht** automatisch.
 
 ```
 main.py              CLI und Ablauf
-dashboard.py         lokales Dashboard (Streamlit)
+dashboard.py         lokales Dashboard (Webserver, nur Standardbibliothek)
+web/                 Oberfläche des Dashboards (HTML/CSS/JS)
 config.yaml          Suchbegriffe, Ort, Filter, Modell, Mindestscore
 cv.md                dein Lebenslauf (Vorlage ausfüllen!)
 src/scrape.py        Scraping je Börse × Suchbegriff, Fehler isoliert, Pausen, 1 Retry bei HTTP 429
@@ -76,8 +77,13 @@ python -m pytest -q
 
 ## Dashboard (lokal am Laptop)
 
-Das Dashboard zeigt alle bewerteten Stellen mit Score, Begründung und Skills. Pro Stelle kannst du einen Status
-(Neu, Gemerkt, Beworben, Gespräch, Absage, Uninteressant) und eine Notiz setzen und danach filtern.
+Eine kleine Web-App im Apple-Stil, die nur auf deinem Laptop läuft. Sie zeigt alle bewerteten Stellen mit Score,
+Begründung, Skills und 🏠-Homeoffice-Markierung. Pro Stelle setzt du einen Status (Neu, Gemerkt, Beworben, Gespräch,
+Absage, Uninteressant) und eine Notiz. Beides wird sofort gespeichert, Statusänderungen kannst du rückgängig machen.
+
+- **Tabs:** Offen · Neu · Gemerkt · Beworben · Archiv (Absage/Uninteressant)
+- **Filter:** Suche (Taste `/`), Zeitraum, Mindestscore, nur Homeoffice; Sortierung nach Datum, Score oder Homeoffice
+- Hell/Dunkel folgt deinem System; reduzierte Bewegung/Transparenz und erhöhter Kontrast werden berücksichtigt.
 
 **Einmalig einrichten** (Git und Python 3.11+ müssen installiert sein):
 
@@ -86,7 +92,7 @@ git clone https://github.com/nilsvonchossy-arch/Jobfinder.git
 cd Jobfinder
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
-pip install -r requirements-dashboard.txt
+pip install -r requirements.txt
 ```
 
 **Starten** (jedes Mal):
@@ -94,17 +100,18 @@ pip install -r requirements-dashboard.txt
 ```bash
 cd Jobfinder
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
-streamlit run dashboard.py
+git pull                             # holt Code-Updates
+python dashboard.py
 ```
 
-Der Browser öffnet sich unter <http://localhost:8501>. Mit **„Neue Jobs von GitHub laden“** links holst du den aktuellen
-Stand des täglichen Laufs (Branch `state`). Dafür muss `git` auf deinem Laptop Zugriff auf das private Repo haben,
-z. B. über die GitHub-Anmeldung beim ersten `git clone`.
+Der Browser öffnet sich unter <http://localhost:8501> (anderer Port: `python dashboard.py --port 9000`). Beenden mit
+`Strg+C`. Mit **„Neue Jobs laden“** holst du den aktuellen Stand des täglichen Laufs vom Branch `state`. Dafür muss
+`git` auf deinem Laptop Zugriff auf das private Repo haben (z. B. über die GitHub-Anmeldung beim ersten `git clone`).
 
+- Der Server hört nur auf `localhost` und nimmt keine Anfragen von anderen Rechnern oder fremden Webseiten an.
 - **Status und Notizen** liegen nur auf deinem Laptop in `data/meine_status.db`. Sie werden nie hochgeladen und vom
   täglichen Lauf nicht verändert. Wenn du den Ordner löschst, sind sie weg; zum Sichern die Datei kopieren.
 - Das Laden ersetzt `data/jobs.db` durch den GitHub-Stand. Die vorherige Version bleibt als `data/jobs.db.bak` liegen.
-- Stellen, die vor diesem Update bewertet wurden, haben noch keine Begründung gespeichert; neue Läufe speichern sie.
 
 ## Gmail-App-Passwort
 

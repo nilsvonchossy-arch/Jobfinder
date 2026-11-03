@@ -131,34 +131,34 @@ class StatusStore:
         return jobs
 
 
-def filter_jobs(
-    jobs: list[JobRow],
-    min_score: int = 0,
-    statuses: list[str] | None = None,
-    days: int | None = None,
-    sites: list[str] | None = None,
-    text: str = "",
-    now: datetime | None = None,
-    homeoffice_only: bool = False,
-) -> list[JobRow]:
-    now = now or datetime.now(timezone.utc)
-    text = text.strip().lower()
-    out = []
-    for j in jobs:
-        if (j.score or 0) < min_score:
-            continue
-        if statuses and j.status not in statuses:
-            continue
-        if days is not None and (now - j.first_seen).days >= days:
-            continue
-        if sites and j.site not in sites:
-            continue
-        if homeoffice_only and j.arbeitsmodell not in ("remote", "hybrid"):
-            continue
-        if text and text not in f"{j.title} {j.company} {j.location} {j.begruendung}".lower():
-            continue
-        out.append(j)
-    return out
+def job_to_dict(j: JobRow) -> dict:
+    return {
+        "id": j.url_key, "title": j.title, "company": j.company, "location": j.location, "url": j.url,
+        "site": j.site, "score": j.score, "begruendung": j.begruendung,
+        "passende_skills": j.passende_skills, "fehlende_skills": j.fehlende_skills,
+        "first_seen": j.first_seen.isoformat(), "date_posted": j.date_posted, "notified": j.notified,
+        "arbeitsmodell": j.arbeitsmodell, "status": j.status, "note": j.note,
+    }
+
+
+def last_run(db_path: str | Path) -> dict | None:
+    """Kennzahlen des letzten Laufs aus der Tabelle runs (oder None)."""
+    path = Path(db_path)
+    if not path.exists():
+        return None
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            row = conn.execute(
+                "SELECT run_date, n_new, n_scored, n_hits FROM runs ORDER BY run_date DESC LIMIT 1"
+            ).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
+    if not row:
+        return None
+    return {"date": row[0], "new": row[1], "scored": row[2], "hits": row[3]}
 
 
 def sync_from_github(repo_dir: str | Path, target: str | Path, branch: str = "state") -> str:

@@ -16,19 +16,54 @@ log = logging.getLogger(__name__)
 SMTP_HOST = "smtp.gmail.com"
 SMTP_PORT = 465
 SITE_NAMES = {"linkedin": "LinkedIn", "indeed": "Indeed", "google": "Google Jobs"}
-HOMEOFFICE_BADGES = {
-    "remote": ("🏠 Remote", "#15803d", "#dcfce7"),
-    "hybrid": ("🏠 Hybrid / Homeoffice", "#1d4ed8", "#dbeafe"),
-}
 HOMEOFFICE_TEXT = {"remote": "🏠 Remote", "hybrid": "🏠 Hybrid/Homeoffice"}
+
+# Design-Tokens – identisch zum Dashboard (web/app.css), als feste Hex-Werte für Mail-Programme
+FONT = "-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+C = {
+    "bg": "#f5f5f7", "surface": "#ffffff", "label": "#1d1d1f", "secondary": "#6e6e73", "tertiary": "#86868b",
+    "separator": "#e5e5ea", "accent": "#0071e3",
+    "green": "#1d7c35", "green_bg": "#e3f6e8", "blue": "#0060c0", "blue_bg": "#e0edfb",
+    "red": "#c4141f", "red_bg": "#fdebea", "gray_bg": "#ececee",
+}
+HOMEOFFICE_BADGES = {
+    "remote": ("🏠 Remote", "ho-remote", C["green"], C["green_bg"]),
+    "hybrid": ("🏠 Hybrid / Homeoffice", "ho-hybrid", C["blue"], C["blue_bg"]),
+}
+
+# Dark Mode für Mail-Programme, die es unterstützen (Apple Mail, iOS Mail, einige Webmailer)
+DARK_CSS = """
+:root { color-scheme: light dark; supported-color-schemes: light dark; }
+@media (prefers-color-scheme: dark) {
+  .bg { background: #000000 !important; }
+  .card { background: #1c1c1e !important; }
+  .label { color: #f5f5f7 !important; }
+  .secondary { color: #a1a1a6 !important; }
+  .sep { border-color: #38383a !important; }
+  .s-top, .ho-remote, .sk-has { background: #12351d !important; color: #4cd964 !important; }
+  .s-good, .ho-hybrid { background: #0b2a4a !important; color: #64b5ff !important; }
+  .s-low { background: #2c2c2e !important; color: #a1a1a6 !important; }
+  .sk-miss { background: #3a1716 !important; color: #ff6961 !important; }
+  .btn { background: #2997ff !important; }
+}
+"""
+
+
+def _safe_url(url: str) -> str:
+    return url if url.startswith(("https://", "http://")) else "#"
+
+
+def _pill(text: str, cls: str, fg: str, bg: str, size: int = 12, weight: int = 600) -> str:
+    return (f'<span class="{cls}" style="display:inline-block;margin:0 6px 6px 0;padding:3px 10px;'
+            f'border-radius:980px;background:{bg};color:{fg};font-size:{size}px;font-weight:{weight};'
+            f'line-height:18px;letter-spacing:0.005em;">{html.escape(text)}</span>')
 
 
 def _homeoffice_badge(mode: str) -> str:
     if mode not in HOMEOFFICE_BADGES:
         return ""
-    label, fg, bg = HOMEOFFICE_BADGES[mode]
-    return (f'<span style="display:inline-block;margin-top:6px;padding:2px 8px;border-radius:10px;background:{bg};'
-            f'color:{fg};font-size:12px;font-weight:600;">{label}</span>')
+    label, cls, fg, bg = HOMEOFFICE_BADGES[mode]
+    return _pill(label, cls, fg, bg)
 
 
 def build_subject(n: int, now: datetime) -> str:
@@ -36,53 +71,52 @@ def build_subject(n: int, now: datetime) -> str:
     return f"{n} {noun} für dich – {now.strftime('%d.%m.%Y')}"
 
 
-def _badge_color(score: int) -> str:
+def _score_block(score: int) -> str:
     if score >= 9:
-        return "#15803d"  # grün
-    if score >= 7:
-        return "#2563eb"  # blau
-    return "#6b7280"      # grau
-
-
-def _skills_html(label: str, skills: list[str], color: str) -> str:
-    if not skills:
-        return ""
-    chips = "".join(
-        f'<span style="display:inline-block;margin:2px 4px 2px 0;padding:2px 8px;border-radius:10px;'
-        f'background:{color};font-size:12px;color:#111827;">{html.escape(s)}</span>'
-        for s in skills
-    )
-    return f'<div style="margin-top:6px;font-size:12px;color:#4b5563;">{label}: {chips}</div>'
+        cls, fg, bg = "s-top", C["green"], C["green_bg"]
+    elif score >= 7:
+        cls, fg, bg = "s-good", C["blue"], C["blue_bg"]
+    else:
+        cls, fg, bg = "s-low", C["secondary"], C["gray_bg"]
+    return (f'<div class="{cls}" style="display:inline-block;min-width:44px;padding:7px 9px;border-radius:12px;'
+            f'background:{bg};color:{fg};text-align:center;white-space:nowrap;">'
+            f'<span style="font-size:20px;line-height:20px;font-weight:700;letter-spacing:-0.02em;">{score}</span>'
+            f'<span style="font-size:11px;font-weight:600;opacity:0.75;">/10</span></div>')
 
 
 def _job_card(job: Job) -> str:
     s = job.score
     assert s is not None
     e = html.escape
+    url = e(_safe_url(job.url))
     meta = " · ".join(x for x in (job.company, job.location, SITE_NAMES.get(job.site, job.site)) if x)
+    skills = "".join(_pill(f"✓ {x}", "sk-has", C["green"], C["green_bg"], weight=500) for x in s.passende_skills)
+    skills += "".join(_pill(f"✕ {x}", "sk-miss", C["red"], C["red_bg"], weight=500) for x in s.fehlende_skills)
+    badge = _homeoffice_badge(s.arbeitsmodell)
     return f"""
-<tr><td style="padding:0 0 16px 0;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
-         style="border:1px solid #e5e7eb;border-radius:8px;background:#ffffff;">
-    <tr><td style="padding:16px;">
+<tr><td style="padding:0 0 12px 0;">
+  <table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0"
+         style="background:{C['surface']};border-radius:18px;">
+    <tr><td style="padding:20px 22px 18px 22px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-        <td style="vertical-align:top;">
-          <a href="{e(job.url)}" style="font-size:16px;font-weight:600;color:#111827;text-decoration:none;">{e(job.title)}</a>
-          <div style="font-size:13px;color:#6b7280;margin-top:2px;">{e(meta)}</div>
-          {_homeoffice_badge(s.arbeitsmodell)}
+        <td style="vertical-align:top;padding-right:12px;">
+          <a href="{url}" class="label" style="font-size:17px;line-height:22px;font-weight:600;letter-spacing:-0.015em;
+             color:{C['label']};text-decoration:none;">{e(job.title)}</a>
+          <div class="secondary" style="font-size:13px;line-height:18px;color:{C['secondary']};margin-top:4px;">{e(meta)}</div>
         </td>
-        <td style="vertical-align:top;text-align:right;width:56px;">
-          <span style="display:inline-block;min-width:40px;padding:4px 8px;border-radius:6px;background:{_badge_color(s.score)};
-                       color:#ffffff;font-weight:700;font-size:14px;text-align:center;">{s.score}/10</span>
+        <td style="vertical-align:top;text-align:right;width:64px;">{_score_block(s.score)}</td>
+      </tr></table>
+      {f'<div style="margin-top:12px;font-size:0;">{badge}</div>' if badge else ''}
+      <p class="label" style="margin:{'6px' if badge else '12px'} 0 0 0;font-size:15px;line-height:22px;letter-spacing:-0.009em;
+         color:{C['label']};">{e(s.begruendung)}</p>
+      {f'<div style="margin-top:12px;font-size:0;">{skills}</div>' if skills else ''}
+      <table role="presentation" class="sep" width="100%" cellpadding="0" cellspacing="0"
+             style="margin-top:{'8px' if skills else '16px'};border-top:1px solid {C['separator']};"><tr>
+        <td style="padding-top:14px;">
+          <a href="{url}" class="btn" style="display:inline-block;padding:9px 18px;border-radius:980px;background:{C['accent']};
+             color:#ffffff;font-size:14px;font-weight:600;letter-spacing:-0.01em;text-decoration:none;">Zur Stelle ↗</a>
         </td>
       </tr></table>
-      <p style="margin:10px 0 0 0;font-size:14px;line-height:1.45;color:#374151;">{e(s.begruendung)}</p>
-      {_skills_html("Passt", s.passende_skills, "#dcfce7")}
-      {_skills_html("Fehlt", s.fehlende_skills, "#fee2e2")}
-      <div style="margin-top:12px;">
-        <a href="{e(job.url)}" style="display:inline-block;padding:6px 14px;border-radius:6px;background:#111827;
-                  color:#ffffff;font-size:13px;text-decoration:none;">Zur Stelle →</a>
-      </div>
     </td></tr>
   </table>
 </td></tr>"""
@@ -95,23 +129,31 @@ def _homeoffice_summary(jobs: list[Job]) -> str:
 
 def build_html(jobs: list[Job], now: datetime) -> str:
     cards = "".join(_job_card(j) for j in jobs)
-    title = html.escape(build_subject(len(jobs), now))
+    n = len(jobs)
+    heading = f"{n} {'neuer Job' if n == 1 else 'neue Jobs'} für dich"
+    date = now.strftime("%d.%m.%Y")
+    summary = _homeoffice_summary(jobs)
     return f"""<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title}</title></head>
-<body style="margin:0;padding:0;background:#f3f4f6;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;">
-    <tr><td align="center" style="padding:24px 12px;">
+<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
+<title>{html.escape(build_subject(n, now))}</title><style>{DARK_CSS}</style></head>
+<body class="bg" style="margin:0;padding:0;background:{C['bg']};font-family:{FONT};-webkit-font-smoothing:antialiased;">
+  <table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" style="background:{C['bg']};">
+    <tr><td align="center" style="padding:32px 12px 24px 12px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;">
-        <tr><td style="padding:0 0 16px 0;">
-          <h1 style="margin:0;font-size:20px;color:#111827;">{title}</h1>
-          <p style="margin:4px 0 0 0;font-size:13px;color:#6b7280;">
-            {html.escape(_homeoffice_summary(jobs))}Sortiert nach Passung, bei Gleichstand Homeoffice zuerst.
+        <tr><td style="padding:0 6px 20px 6px;">
+          <div class="secondary" style="font-size:13px;line-height:18px;font-weight:600;color:{C['secondary']};
+               letter-spacing:0.01em;">JOBFINDER · {date}</div>
+          <h1 class="label" style="margin:4px 0 0 0;font-size:28px;line-height:32px;font-weight:700;letter-spacing:-0.022em;
+              color:{C['label']};">{html.escape(heading)}</h1>
+          <p class="secondary" style="margin:8px 0 0 0;font-size:14px;line-height:20px;color:{C['secondary']};">
+            {html.escape(summary)}Sortiert nach Passung, bei Gleichstand Homeoffice zuerst.
             Bewertet automatisch – bitte vor einer Bewerbung selbst prüfen.</p>
         </td></tr>
         {cards}
-        <tr><td style="font-size:11px;color:#9ca3af;text-align:center;padding-top:8px;">
-          Jobfinder · Stellen der letzten 24 Stunden · LinkedIn, Indeed, Google Jobs</td></tr>
+        <tr><td class="secondary" style="padding:12px 6px 0 6px;font-size:12px;line-height:18px;color:{C['tertiary']};
+            text-align:center;">Stellen der letzten 24 Stunden · LinkedIn, Indeed, Google Jobs<br>
+            Status und Notizen pflegst du im Dashboard: <span style="white-space:nowrap;">python dashboard.py</span></td></tr>
       </table>
     </td></tr>
   </table>
