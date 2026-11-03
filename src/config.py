@@ -1,0 +1,72 @@
+"""Lädt config.yaml und Secrets aus Umgebungsvariablen."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel, Field, field_validator
+
+SUPPORTED_SITES = {"linkedin", "indeed", "google"}
+
+
+class Config(BaseModel):
+    search_terms: list[str]
+    sites: list[str] = Field(default_factory=lambda: ["linkedin", "indeed", "google"])
+    location: str = "Vienna, Austria"
+    country_indeed: str = "Austria"
+    distance_miles: int = 20
+    hours_old: int = 24
+    results_wanted: int = 20
+    pause_seconds: tuple[float, float] = (3.0, 6.0)
+
+    exclude_words: list[str] = Field(default_factory=list)
+
+    model: str = "claude-haiku-5-5"
+    min_score: int = Field(default=7, ge=0, le=10)
+    max_jobs_to_score: int = 150
+    max_description_chars: int = 6000
+    preferences: str = ""
+
+    cv_path: str = "cv.md"
+    db_path: str = "data/jobs.db"
+    send_after_hour: int = 7
+
+    @field_validator("sites")
+    @classmethod
+    def _check_sites(cls, v: list[str]) -> list[str]:
+        v = [s.lower().strip() for s in v]
+        unknown = set(v) - SUPPORTED_SITES
+        if unknown:
+            raise ValueError(f"Unbekannte Börse(n): {sorted(unknown)}; erlaubt: {sorted(SUPPORTED_SITES)}")
+        return v
+
+
+def load_config(path: str | Path = "config.yaml") -> Config:
+    with open(path, encoding="utf-8") as f:
+        data = yaml.safe_load(f) or {}
+    return Config(**data)
+
+
+def load_cv(path: str | Path) -> str:
+    return Path(path).read_text(encoding="utf-8")
+
+
+class Secrets(BaseModel):
+    anthropic_api_key: str | None = None
+    smtp_user: str | None = None
+    smtp_pass: str | None = None
+    mail_to: str | None = None
+
+
+def load_secrets() -> Secrets:
+    def get(name: str) -> str | None:
+        val = os.environ.get(name, "").strip()
+        return val or None
+
+    return Secrets(
+        anthropic_api_key=get("ANTHROPIC_API_KEY"),
+        smtp_user=get("SMTP_USER"),
+        smtp_pass=get("SMTP_PASS"),
+        mail_to=get("MAIL_TO"),
+    )

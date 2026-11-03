@@ -1,0 +1,88 @@
+"""End-to-End-Test von main.py mit gemocktem Scraper, LLM und SMTP."""
+import json
+from datetime import datetime
+
+import pytest
+
+import main as app
+from src.models import Job
+from tests.fakes import FakeClient
+
+
+def jobs():
+    return [
+        Job("Werkstudent Data Analytics (m/w/d)", "ACME GmbH", "Wien", "https://www.linkedin.com/jobs/view/1", "linkedin", "SQL, Python"),
+        Job("Werkstudent Data Analytics", "ACME", "Wien", "https://at.indeed.com/viewjob?jk=a", "indeed", "SQL, Python, Power BI"),
+        Job("Senior Data Engineer", "BigCorp", "Wien", "https://www.linkedin.com/jobs/view/2", "linkedin", "10 Jahre"),
+        Job("Praktikum Marketing", "Foo AG", "Wien", "https://www.linkedin.com/jobs/view/3", "linkedin", "Social Media"),
+    ]
+
+
+def answer(kwargs):
+    from tests.fakes import make_response
+    text = kwargs["messages"][0]["content"]
+    score = 9 if "Data Analytics" in text else 4
+    return make_response(json.dumps({"score": score, "begruendung": "Test", "passende_skills": [], "fehlende_skills": []}))
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    cfg = tmp_path / "config.yaml"
+    cv = tmp_path / "cv.md"
+    cv.write_text("CV")
+    cfg.write_text(
+        f"search_terms: [x]\nexclude_words: [Senior]\ncv_path: {cv}\ndb_path: {tmp_path / 'jobs.db'}\n"
+        "send_after_hour: 0\n"
+    )
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.setenv("SMTP_USER", "me@gmail.com")
+    monkeypatch.setenv("SMTP_PASS", "pw")
+    monkeypatch.setenv("MAIL_TO", "me@gmail.com")
+    monkeypatch.setattr(app, "scrape_all", lambda c: (jobs(), {"linkedin": 3, "indeed": 1}, []))
+    client = FakeClient([answer] * 20)
+    import src.score
+    orig_init = src.score.Scorer.__init__
+    monkeypatch.setattr(src.score.Scorer, "__init__",
+                        lambda self, c, cv, key, client_=None: orig_init(self, c, cv, key, client=client))
+    sent = []
+    import src.notify
+    monkeypatch.setattr(src.notify, "send_mail", lambda subject, hits, now, s: sent.append((subject, hits)))
+    monkeypatch.chdir(tmp_path)
+    return {"cfg": str(cfg), "client": client, "sent": sent, "tmp": tmp_path}
+
+
+def test_real_run_sends_mail_and_dedups(env):
+    assert app.main(["--config", env["cfg"], "--force"]) == 0
+    # 4 Jobs -> 1 Duplikat (LinkedIn/Indeed) + 1 "Senior" ausgeschlossen -> 2 bewertet
+    assert len(env["client"].requests) == 2
+    assert len(env["sent"]) == 1
+    subject, hits = env["sent"][0]
+    assert subject.startswith("1 neuer Job für dich – ")
+    assert hits[0].title.startswith("Werkstudent Data Analytics")
+
+    # Zweiter Lauf: alles schon gesehen -> kein LLM-Aufruf, keine Mail
+    assert app.main(["--config", env["cfg"], "--force"]) == 0
+    assert len(env["client"].requests) == 2
+    assert len(env["sent"]) == 1
+
+
+def test_second_run_same_day_is_skipped_without_force(env):
+    assert app.main(["--config", env["cfg"]]) == 0
+    n = len(env["client"].requests)
+    assert app.main(["--config", env["cfg"]]) == 0  # heute schon gelaufen -> sofort Ende
+    assert len(env["client"].requests) == n
+
+
+def test_dry_run_no_mail_no_db_writes(env, capsys):
+    assert app.main(["--config", env["cfg"], "--dry-run"]) == 0
+    assert app.main(["--config", env["cfg"], "--dry-run"]) == 0
+    assert len(env["client"].requests) == 4  # beide Läufe bewerten erneut, DB unverändert
+    assert env["sent"] == []
+    assert "DRY RUN" in capsys.readouterr().out
+    assert (env["tmp"] / "preview.html").exists()
+
+
+def test_no_mail_when_no_hits(env, monkeypatch):
+    monkeypatch.setattr(app, "scrape_all", lambda c: (jobs()[3:], {}, []))
+    assert app.main(["--config", env["cfg"], "--force"]) == 0
+    assert env["sent"] == []

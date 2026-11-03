@@ -1,0 +1,131 @@
+# Jobfinder
+
+Täglicher Job-Agent für Werkstudenten- und Praktikumsstellen in Wien.
+
+1. holt neue Stellen der letzten 24 h von **LinkedIn, Indeed und Google Jobs** (über [python-jobspy](https://github.com/speedyapply/JobSpy)),
+2. filtert grob vor (Ausschlusswörter, Duplikate, schon gesehene Stellen), damit keine LLM-Kosten für offensichtlich unpassende Stellen entstehen,
+3. bewertet jede Stelle mit **Claude** gegen deinen Lebenslauf (Score 0–10 + Begründung + passende/fehlende Skills),
+4. schickt die Treffer (Score ≥ 7) als **HTML-Mail**; ohne Treffer kommt keine Mail.
+
+Bewirbt sich **nicht** automatisch.
+
+```
+main.py              CLI und Ablauf
+config.yaml          Suchbegriffe, Ort, Filter, Modell, Mindestscore
+cv.md                dein Lebenslauf (Vorlage ausfüllen!)
+src/scrape.py        Scraping je Börse × Suchbegriff, Fehler isoliert, Pausen, 1 Retry bei HTTP 429
+src/filters.py       Ausschlusswörter, Normalisierung, Dedup-Schlüssel
+src/db.py            SQLite: gesehene Jobs + Läufe
+src/score.py         Claude-Scoring (strukturierte JSON-Ausgabe, Validierung, 1 Retry, Prompt-Caching)
+src/notify.py        HTML-/Text-Mail, Gmail-SMTP, Konsolenausgabe
+tests/               Unit-Tests (Filter, Dedup, JSON-Parsing, Pipeline)
+.github/workflows/   täglicher Lauf + Tests
+```
+
+## Lokal einrichten
+
+Python 3.11 oder neuer:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+1. **`cv.md` ausfüllen.** Stichpunkte reichen; je konkreter Skills und Stundenwunsch, desto besser die Scores.
+2. **`config.yaml` anpassen**: Suchbegriffe, Ausschlusswörter, `min_score`, Präferenzen.
+3. **Secrets als Umgebungsvariablen setzen** (nie ins Repo schreiben):
+
+```bash
+export ANTHROPIC_API_KEY="sk-ant-..."
+export SMTP_USER="deine.adresse@gmail.com"
+export SMTP_PASS="abcdefghijklmnop"     # Gmail-App-Passwort, siehe unten
+export MAIL_TO="deine.adresse@gmail.com"
+```
+
+### Ausführen
+
+```bash
+# 1) Nur scrapen + vorfiltern, Ergebnis als CSV (kein API-Key nötig)
+python main.py --dry-run --no-score --csv jobs.csv
+
+# 2) Scrapen + 5 Stellen bewerten, Ausgabe in der Konsole + preview.html (keine Mail, DB bleibt unverändert)
+python main.py --dry-run --limit 5
+
+# 3) Echter Lauf: Mail senden + gesehene Jobs in data/jobs.db speichern
+python main.py --force
+
+# Tests
+python -m pytest -q
+```
+
+| Flag | Wirkung |
+|---|---|
+| `--dry-run` | keine Mail, **keine DB-Änderung** → beliebig oft wiederholbar; Ergebnis in der Konsole, HTML-Vorschau in `preview.html` |
+| `--no-score` | kein LLM; nur Scraping + Filter (sinnvoll mit `--csv`) |
+| `--limit N` | höchstens N Stellen bewerten (überschreibt `max_jobs_to_score`) |
+| `--csv PFAD` | bewertete (bzw. mit `--no-score` gefilterte) Stellen als CSV |
+| `--preview PFAD` | HTML-Mail zusätzlich als Datei speichern |
+| `--force` | Uhrzeit-Prüfung (ab 7:00 Wien) und „heute schon gelaufen“ ignorieren |
+| `-v` | ausführliches Log (u. a. welche Stelle wegen welches Wortes ausgeschlossen wurde) |
+
+## Gmail-App-Passwort
+
+Gmail akzeptiert dein normales Passwort nicht für SMTP. Du brauchst ein App-Passwort:
+
+1. Im Google-Konto die **Bestätigung in zwei Schritten** aktivieren: <https://myaccount.google.com/signinoptions/twosv>
+2. Ein App-Passwort erstellen: <https://myaccount.google.com/apppasswords>, Name z. B. „Jobfinder“.
+3. Das 16-stellige Passwort (ohne Leerzeichen) als `SMTP_PASS` verwenden. `SMTP_USER` ist deine Gmail-Adresse.
+
+Der Versand läuft über `smtp.gmail.com:465` (SSL). `MAIL_TO` kann dieselbe Adresse sein.
+
+## GitHub Actions (täglich 7:00 Wiener Zeit)
+
+Der Workflow `.github/workflows/daily.yml` läuft ohne eigenen Server.
+
+1. **Secrets anlegen**: Repo → *Settings* → *Secrets and variables* → *Actions* → *New repository secret*:
+   `ANTHROPIC_API_KEY`, `SMTP_USER`, `SMTP_PASS`, `MAIL_TO`.
+2. **`cv.md` ausfüllen und pushen.** Das Repo ist privat; der Lebenslauf liegt also nicht öffentlich.
+3. **Testlauf**: *Actions* → *Daily job search* → *Run workflow* → `dry_run` anhaken.
+   Ergebnis (`preview.html`, `jobs.csv`) liegt danach als Artefakt *dry-run-ergebnis* am Lauf.
+4. **Echter Lauf**: noch einmal *Run workflow* ohne `dry_run`. Danach läuft der Workflow täglich automatisch.
+
+**Uhrzeit:** GitHub-Cron kennt nur UTC. Deshalb sind zwei Zeiten eingetragen (05:00 und 06:00 UTC). Der Workflow
+läuft weiter, sobald es in Wien 7 Uhr oder später ist, und `main.py` läuft pro Tag nur einmal. So passt es in
+Sommer- und Winterzeit. GitHub startet geplante Läufe oft 5–30 Minuten verspätet, die Mail kommt also etwa zwischen 7:00 und 7:30.
+
+**Wo liegt die Datenbank?** Auf dem eigenen Branch **`state`** (nur `jobs.db`), nicht im Actions-Cache:
+
+- Ein Actions-Cache wird nach 7 Tagen ohne Zugriff oder bei Platzmangel gelöscht. Dann kämen alle Stellen noch einmal.
+- Auf `state` ist die DB dauerhaft gespeichert und versioniert. `main` bleibt frei von täglichen Bot-Commits.
+- Die DB wird auch nach einem Fehler gespeichert, damit schon bewertete Stellen nicht erneut Kosten verursachen.
+- Zurücksetzen: Branch `state` löschen. Beim nächsten Lauf wird er leer neu angelegt.
+- Lokal ansehen: `git fetch origin state && git show origin/state:jobs.db > jobs.db`, dann z. B. `sqlite3 jobs.db "select score, title, company from seen_jobs order by first_seen desc limit 20"`.
+
+## Wie wird dedupliziert?
+
+Eine Stelle gilt als bereits gesehen, wenn **einer** dieser Schlüssel schon in der DB steht:
+
+- **URL-Schlüssel**: LinkedIn → Job-ID, Indeed → `jk`-Parameter, sonst die URL ohne Tracking-Parameter (`utm_*`, `trk`, `refId`, …).
+- **Titel + Firma**: kleingeschrieben, Umlaute aufgelöst, Gender-Zusätze wie „(m/w/d)“ und Rechtsformen wie „GmbH“/„AG“ entfernt.
+  Damit wird dieselbe Stelle auf LinkedIn und Indeed nur einmal bewertet.
+
+Gespeichert werden alle bewerteten Stellen (auch mit Score < 7), Stellen mit Ausschlusswort und Stellen, deren Bewertung zweimal fehlschlug. Jede Stelle kostet also höchstens einmal LLM-Tokens.
+
+## Kosten
+
+Standardmodell ist `claude-haiku-5-5` (0,10 $ / 1M Input-Tokens, 0,50 $ / 1M Output-Tokens). Lebenslauf und Anweisungen
+stehen im System-Prompt und werden per Prompt-Caching wiederverwendet. Bei ~60 neuen Stellen pro Tag mit je ~1.500 Tokens
+Beschreibung kostet ein Lauf ungefähr 0,02–0,05 $ (unter 1,50 $ im Monat). Das Modell lässt sich in `config.yaml` (`model:`) ändern. `max_jobs_to_score`
+deckelt die Anzahl pro Lauf; was darüber hinausgeht, wird beim nächsten Lauf bewertet.
+
+GitHub Actions braucht pro Lauf etwa 5–10 Minuten; das passt in die 2.000 Freiminuten pro Monat für private Repos.
+
+## Robustheit und Grenzen
+
+- Blockt eine Börse (HTTP 429) oder wirft einen Fehler, wird einmal nach 20–35 s erneut versucht. Blockt sie weiter, wird sie
+  für den Rest des Laufs übersprungen. Die anderen Börsen laufen normal weiter; alle Fehler stehen am Ende im Log.
+- Zwischen Requests liegen 3–6 s zufällige Pause (`pause_seconds`).
+- **Google Jobs** liefert über jobspy derzeit oft keine Ergebnisse. Nach zwei leeren Antworten wird Google für den Lauf ausgelassen.
+- LinkedIn begrenzt anonyme Abfragen. Werden es zu viele, `results_wanted` oder die Anzahl der Suchbegriffe reduzieren.
+- Die Scores sind eine Vorauswahl. Vor einer Bewerbung die Stelle selbst lesen.

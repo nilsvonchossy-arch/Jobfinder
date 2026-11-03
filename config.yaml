@@ -1,0 +1,49 @@
+# --- Suche ---------------------------------------------------------------
+search_terms:
+  - Werkstudent
+  - Praktikum
+  - Internship
+  - Studentenjob
+  - Wirtschaftsinformatik
+  - Data Analyst
+  - Business Analyst
+
+# linkedin, indeed, google (Google Jobs liefert über jobspy oft nichts – stört aber nicht)
+sites: [linkedin, indeed, google]
+
+location: "Vienna, Austria"
+country_indeed: Austria
+distance_miles: 20          # Umkreis um den Ort (jobspy rechnet in Meilen, 20 mi ≈ 32 km)
+hours_old: 24               # nur Stellen der letzten 24h
+results_wanted: 20          # pro Suchbegriff und Börse
+pause_seconds: [3, 6]       # zufällige Pause zwischen Requests (min, max)
+
+# --- Vorfilter (vor dem LLM, spart Kosten) --------------------------------
+# Treffer im Titel (ganzes Wort, Groß-/Kleinschreibung egal) -> Stelle wird verworfen
+exclude_words:
+  - Senior
+  - Lead
+  - Head of
+  - Principal
+  - Director
+  - Manager
+  - Teamleiter
+  - Abteilungsleiter
+  - Experienced
+  - Lehre
+  - Lehrling
+
+# --- Scoring --------------------------------------------------------------
+model: claude-haiku-5-5
+min_score: 7
+max_jobs_to_score: 150      # Kostendeckel pro Lauf
+max_description_chars: 6000
+preferences: |
+  - Teilzeit, maximal 20 Stunden pro Woche (neben dem Studium)
+  - Arbeitsort Wien oder remote / hybrid
+  - Werkstudenten-, Praktikums- oder Studentenjob (keine Vollzeit-Festanstellung mit Berufserfahrung)
+
+# --- Sonstiges ------------------------------------------------------------
+cv_path: cv.md
+db_path: data/jobs.db
+send_after_hour: 7          # Wiener Zeit; frühere Cron-Läufe beenden sich sofort

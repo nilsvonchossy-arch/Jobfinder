@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.pytest_cache/
+*.csv
+preview*.html
+# lokale DB; in GitHub Actions liegt sie auf dem Branch "state"
+data/
