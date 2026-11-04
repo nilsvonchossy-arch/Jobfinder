@@ -15,6 +15,7 @@ const PREFS_KEY = "jobfinder.prefs.v1";
 
 // --- Zustand ------------------------------------------------------------------------------
 const state = {
+  token: "",
   jobs: [],
   statuses: [],
   minScoreDefault: 7,
@@ -53,10 +54,15 @@ function savePrefs() {
 }
 
 // --- API ----------------------------------------------------------------------------------
-async function api(path, body) {
-  const res = await fetch(path, body === undefined ? {} : {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  });
+// Aktionen laufen als GET mit Sitzungs-Token: Die Codespaces-Weiterleitung (iPad) blockiert POST an private Ports.
+async function api(path, params) {
+  let url = path;
+  if (params !== undefined) {
+    const q = new URLSearchParams({ t: state.token });
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null) q.set(k, v);
+    url += "?" + q.toString();
+  }
+  const res = await fetch(url, { cache: "no-store" });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Fehler ${res.status}`);
   return data;
@@ -69,6 +75,7 @@ async function loadJobs() {
   state.minScoreDefault = data.min_score;
   state.lastRun = data.last_run;
   state.dbExists = data.db_exists;
+  state.token = data.token;
   if (state.f.minScore === null) state.f.minScore = String(data.min_score);
 }
 

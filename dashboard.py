@@ -6,6 +6,7 @@ Start:  python dashboard.py            (öffnet http://localhost:8501 im Browser
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import mimetypes
 import os
@@ -13,7 +14,8 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+import secrets
+from urllib.parse import parse_qs, urlsplit
 
 from src.config import load_config
 from src.dashboard_data import STATUSES, StatusStore, job_to_dict, last_run, load_jobs, sync_from_github
@@ -34,6 +36,12 @@ class App:
         self.db_path = db_path or root / cfg.db_path
         self.status = StatusStore(status_path or root / "data" / "meine_status.db")
         self.lock = threading.Lock()
+        # Sitzungs-Token für Aktionen per GET (die Codespaces-Weiterleitung blockiert POST an private Ports).
+        # Nur die eigene Seite kann es über /api/jobs lesen – fremde Webseiten nicht (Same-Origin-Policy).
+        self.token = secrets.token_urlsafe(24)
+
+    def token_ok(self, token: str | None) -> bool:
+        return bool(token) and hmac.compare_digest(token, self.token)
 
     def jobs_payload(self) -> dict:
         with self.lock:
@@ -44,6 +52,7 @@ class App:
             "min_score": self.min_score,
             "last_run": last_run(self.db_path),
             "db_exists": self.db_path.exists(),
+            "token": self.token,
         }
 
     def set_status(self, data: dict) -> dict:
@@ -118,9 +127,22 @@ def make_handler(app: App, port_ref: list[int]):
         def do_GET(self) -> None:
             if not self._host_ok():
                 return self._json(403, {"error": "forbidden"})
-            path = urlsplit(self.path).path
+            parts = urlsplit(self.path)
+            path = parts.path
             if path == "/api/jobs":
                 return self._json(200, app.jobs_payload())
+            if path in ("/api/status", "/api/sync"):
+                q = {k: v[0] for k, v in parse_qs(parts.query, keep_blank_values=True).items()}
+                if not app.token_ok(q.pop("t", None)):
+                    return self._json(403, {"error": "Sitzung abgelaufen – Seite neu laden"})
+                try:
+                    if path == "/api/status":
+                        return self._json(200, app.set_status(q))
+                    return self._json(200, app.sync())
+                except ValueError as exc:
+                    return self._json(400, {"error": str(exc)})
+                except RuntimeError as exc:
+                    return self._json(502, {"error": str(exc)})
             if path == "/":
                 path = "/index.html"
             file = (WEB_DIR / path.lstrip("/")).resolve()

@@ -105,3 +105,21 @@ def test_request_allowed_local_and_codespace():
     assert not request_allowed(cs, f"http://{cs}", 8501, cs)              # nur https
     assert not request_allowed("other-8501.app.github.dev", None, 8501, cs)
     assert not request_allowed(cs, "https://evil.example", 8501, cs)
+
+
+def test_get_actions_require_session_token(server):
+    from urllib.parse import urlencode
+    token = request(server, "GET", "/api/jobs")[1]["token"]
+    assert len(token) >= 24
+    ok = request(server, "GET", "/api/status?" + urlencode({"id": "linkedin:42", "status": "Gemerkt", "t": token}))
+    assert ok[0] == 200
+    assert request(server, "GET", "/api/status?" + urlencode({"id": "linkedin:42", "note": "", "t": token}))[0] == 200
+    (job,) = request(server, "GET", "/api/jobs")[1]["jobs"]
+    assert job["status"] == "Gemerkt" and job["note"] == ""
+    # ohne / mit falschem Token -> abgewiesen, nichts geändert
+    assert request(server, "GET", "/api/status?" + urlencode({"id": "linkedin:42", "status": "Absage"}))[0] == 403
+    assert request(server, "GET", "/api/status?" + urlencode({"id": "linkedin:42", "status": "Absage", "t": "x"}))[0] == 403
+    assert request(server, "GET", "/api/sync?t=falsch")[0] == 403
+    assert request(server, "GET", "/api/jobs")[1]["jobs"][0]["status"] == "Gemerkt"
+    # ungültiger Status mit gültigem Token -> 400
+    assert request(server, "GET", "/api/status?" + urlencode({"id": "linkedin:42", "status": "Quatsch", "t": token}))[0] == 400
